@@ -1,0 +1,98 @@
+<view class="plus-d-info-container">
+  <view class="poster" style="{{posterBlur}}">
+    <image src="{{info.cover_image}}" mode="scaleToFill"></image>
+    <view class="progress" bind:touchstart="handleTouchStart" bind:touchmove="handleTouchMove" bind:touchend="handleTouchEnd" bind:touchcancel="handleTouchEnd">
+      <view class="back"></view>
+      <view class="played" style="{{playedStyle}}"></view>
+    </view>
+    <view class="soutitre" style="{{pret ? 'width: 62.8vw;' : 'width: 0;'}}">
+      <text>{{soutitre}}</text>
+    </view>
+    <view class="replay" style="{{fini ? 'background-color: rgba(0, 0, 0, 0.411);' : ''}}">
+      <image hidden="{{!fini}}" bind:tap="replayAudio" src="/src/操作-重播.svg"></image>
+    </view>
+  </view>
+  <button hidden="{{fromShare}}" class="partage" open-type="share" size="mini" data-pid="{{info.podcast_id}}" data-title="{{info.title}}" data-site="{{info.site}}" data-cover="{{info.cover_image}}">
+    <image src="/src/分享 未分享.svg" />
+  </button>
+  <view hidden="{{fromShare || downloading}}" class="close" bind:tap="close">
+    <image src="/src/关  闭.svg"></image>
+  </view>
+  <view class="main">
+    <text class="title">{{info.title}}</text>
+    <view class="temp">
+      <text>{{published_at_formatted}}</text>
+      <image src="/src/发布时间.svg"></image>
+      <text>{{duration_formatted}}</text>
+    </view>
+
+    <button class="btn lecture" wx:if="{{!fromShare}}" bind:tap="handleGoPlay">
+      <view class="btn-content">
+        <image src="/src/播放 - 黑.svg"></image>
+        <text>Lecture</text>
+      </view>
+    </button>
+    <button class="btn lecture" wx:else bind:tap="handleGoHome">
+      <view class="btn-content">
+        <image src="/src/播放 - 黑.svg"></image>
+        <text>登录后播放</text>
+      </view>
+    </button>
+
+    <button hidden="{{fromShare}}" class="btn telecharger" bind:tap="telecharger" wx:if="{{!existed}}">
+      <view class="btn-content" wx:if="{{!downloading}}">
+        <image src="/src/下载.svg"></image>
+        <text>Télécharger</text>
+      </view>
+      <view wx:else class="downloading">
+        <view class="chiffre">
+          <view style="{{'top: ' + downloadProgress[0] * -20 + 'px;'}}">
+            <text>0</text>
+            <text>1</text>
+            <text>2</text>
+            <text>3</text>
+            <text>4</text>
+            <text>5</text>
+            <text>6</text>
+            <text>7</text>
+            <text>8</text>
+            <text>9</text>
+          </view>
+          <view style="{{'top: ' + downloadProgress[1] * -20 + 'px;'}}">
+            <text>0</text>
+            <text>1</text>
+            <text>2</text>
+            <text>3</text>
+            <text>4</text>
+            <text>5</text>
+            <text>6</text>
+            <text>7</text>
+            <text>8</text>
+            <text>9</text>
+          </view>
+        </view>
+        <view class="download-progress" style="{{downloadProgressWidth}}"> </view>
+      </view>
+    </button>
+    <button disabled="{{true}}" class="btn telecharger" wx:else>
+      <view class="btn-content">
+        <image src="/src/下载完成.svg"></image>
+        <text>Téléchargé</text>
+      </view>
+    </button>
+
+    <text class="description">{{info.description}}</text>
+    <view class="meta">
+      <text class="site">{{info.site}}</text>
+      <view class="playerWeb" bindtap="openWebPage">
+        <image src="/src/链接_前往原网页.svg"></image>
+        <text>原播放器链接 {{info.player_url}}</text>
+      </view>
+      <view hidden="{{fromShare}}" class="completedTimes">
+        <image src="/src/完播次数.png" mode="scaleToFill"></image>
+        <text class="x">✖</text>
+        <text class="num"> {{info.completed_times}}</text>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,6 @@
+{
+  "usingComponents": {
+    "tabbar": "/components/tabbar/tabbar",
+    "compte-plus-pages": "/components/compte-plus-pages/compte-plus-pages"
+  }
+}

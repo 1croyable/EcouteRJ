@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "登录 EcouteRJ",
+  "usingComponents": {
+    "app-logo": "/components/logo"
+  }
+}

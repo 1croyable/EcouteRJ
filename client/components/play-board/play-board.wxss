@@ -1,0 +1,149 @@
+.playback-area {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+}
+.playback-area .playback-panel {
+  color: white;
+  padding: 15px;
+  box-sizing: border-box;
+  background-color: #000000;
+  border-top-left-radius: 50rpx;
+  border-top-right-radius: 50rpx;
+  box-shadow: inset 0 0 15px 5px rgba(219, 130, 28, 0.5);
+  position: relative;
+  pointer-events: auto;
+}
+.playback-area .playback-panel .play-back-controler {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 33%;
+  background-color: grey;
+  box-shadow: 0 0 5px 0 white;
+  transition: 0.7s all ease-in-out;
+  height: 5px;
+}
+.playback-area .playback-panel .play-board-main {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.playback-area .playback-panel .play-board-main .play-board-title {
+  width: 500rpx;
+  height: 50rpx;
+  margin-bottom: 55rpx;
+  position: relative;
+  overflow: hidden;
+}
+.playback-area .playback-panel .play-board-main .play-board-title::after {
+  content: '';
+  position: absolute;
+  right: 0rpx;
+  top: 0;
+  width: 60rpx;
+  height: 50rpx;
+  background: linear-gradient(to right, transparent, #000000 80%);
+  pointer-events: none;
+}
+.playback-area .playback-panel .play-board-main .play-board-title::before {
+  content: '';
+  position: absolute;
+  left: -50rpx;
+  top: 0;
+  width: 60rpx;
+  height: 50rpx;
+  background: linear-gradient(to left, transparent, #000000 80%);
+  pointer-events: none;
+}
+.playback-area .playback-panel .play-board-main .play-board-title .title {
+  height: 40rpx;
+  color: white;
+  font-size: 40rpx;
+  line-height: 40rpx;
+  overflow: visible;
+  white-space: nowrap;
+  position: absolute;
+  top: 0;
+}
+.playback-area .playback-panel .play-board-main .play-board-title .actTitle {
+  animation: toLeft 8s linear forwards;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container {
+  width: 580rpx;
+  height: 400rpx;
+  border-radius: 60rpx;
+  border: 1px solid black;
+  box-shadow: inset 0 0 10px 0 #000000;
+  margin-top: 20rpx;
+  position: relative;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container image {
+  width: 100%;
+  height: 100%;
+  border-radius: 60rpx;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container .moreControlers-container {
+  overflow: hidden;
+  width: 60%;
+  height: 22%;
+  padding: 3rpx;
+  position: absolute;
+  bottom: 30rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 1px 2px 5px 1px rgba(0, 0, 0, 0.2);
+  border-radius: 50rpx;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container .moreControlers-container .moreControlers {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 40rpx;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(3px);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  border-image: linear-gradient(105deg, rgba(128, 128, 128, 0) 0%, rgba(255, 255, 255, 0.8) 25%, rgba(128, 128, 128, 0.3) 40%, rgba(255, 255, 255, 0.5) 90%);
+  border-image-slice: 1;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container .moreControlers-container .moreControlers .partage {
+  width: 80rpx;
+  height: 50rpx;
+  padding: 0;
+  margin: 0;
+  background-color: transparent;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container .moreControlers-container .moreControlers .partage image {
+  width: 70%;
+  height: 70%;
+}
+.playback-area .playback-panel .play-board-main .play-board-poster-container .moreControlers-container .moreControlers .moreAction {
+  width: 80rpx;
+  height: 45rpx;
+}
+.playback-area .playback-panel .play-board-main .play-ground-controlers {
+  width: 95%;
+  height: 80rpx;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.playback-area .playback-panel .play-board-main .play-ground-controlers image {
+  width: 70rpx;
+  height: 70rpx;
+}
+@keyframes toLeft {
+  from {
+    right: -100%;
+  }
+  to {
+    right: 0;
+  }
+}

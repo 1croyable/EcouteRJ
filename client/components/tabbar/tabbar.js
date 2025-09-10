@@ -1,0 +1,47 @@
+// components/tabbar/tabbar.js
+Component({
+
+  /**
+   * 组件的属性列表
+   */
+  properties: {
+    activate: Number
+  },
+
+  /**
+   * 组件的初始数据
+   */
+  data: {
+
+  },
+
+  /**
+   * 组件的方法列表
+   */
+  methods: {
+    onTabSelect(e) {
+      const index = e.currentTarget.dataset.index;
+
+      let targetUrl = "";
+      switch (index) {
+        case "0":
+          targetUrl = "/pages/home/home";
+          break;
+        case "1":
+          targetUrl = "/pages/radios/radios";
+          break;
+        // case "2":
+        //   targetUrl = "/pages/spire/spire";
+        //   break;
+        case "2":
+          targetUrl = "/pages/compte/compte";
+          break;
+        default:
+          return;
+      }
+      wx.redirectTo({
+        url: targetUrl
+      });
+    }
+  }
+})

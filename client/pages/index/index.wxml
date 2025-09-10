@@ -1,0 +1,16 @@
+<!--pages/index/index.wxml-->
+<!-- 图片背景 -->
+<view id="backimg">
+  <image id="mainimage" src="/src/登录背景设计图.png"></image>
+  <image id="micro" src="/src/麦克风.svg"></image>
+  <view id="circle1"></view>
+  <view id="circle2"></view>
+  <view id="circle3"></view>
+</view>
+<!-- logo -->
+<app-logo id="logo"></app-logo>
+<text id="text-poadcast">Podcast</text>
+<!-- log in -->
+<button id="log-in" bindtap="handleLogin">
+  <text>Log In</text>
+</button>

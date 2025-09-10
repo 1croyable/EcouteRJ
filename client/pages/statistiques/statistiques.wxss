@@ -1,0 +1,200 @@
+.statistique-container {
+  width: 100vw;
+  height: 100vh;
+  background-color: #000000;
+  position: relative;
+  overflow: hidden;
+}
+.statistique-container .logo {
+  position: absolute;
+  top: 2vh;
+  left: 5vw;
+}
+.statistique-container .canvas-container {
+  position: absolute;
+  top: 9.5vh;
+  left: 0;
+  width: 100vw;
+  height: 152vw;
+  z-index: 1;
+  overflow: hidden;
+}
+.statistique-container .datas {
+  position: absolute;
+  width: 100vw;
+  height: 45vh;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  align-items: start;
+  gap: 30rpx;
+}
+.statistique-container .datas .toolbar {
+  width: 100vw;
+  height: 50rpx;
+  display: flex;
+  align-items: center;
+  gap: 40rpx;
+}
+.statistique-container .datas .toolbar .image1 {
+  width: 100rpx;
+  height: 100rpx;
+}
+.statistique-container .datas .toolbar .image2 {
+  width: 60rpx;
+  height: 60rpx;
+}
+.statistique-container .datas .toolbar .toggleBtn {
+  width: 140rpx;
+  height: 50rpx;
+  border-radius: 25rpx;
+  box-shadow: 0 1rpx 5rpx 5rpx #3f3f3f;
+  text-align: center;
+}
+.statistique-container .datas .toolbar .toggleBtn text {
+  color: white;
+  font-weight: bold;
+  font-size: 26rpx;
+  line-height: 26rpx;
+}
+.statistique-container .datas .toolbar .toggleBtnAnime {
+  animation: rouler 400ms ease-in-out 1 forwards;
+}
+.statistique-container .datas .databar {
+  height: 80rpx;
+  border: 1px solid #FF8A65;
+  border-top-right-radius: 40rpx;
+  border-bottom-right-radius: 40rpx;
+  background: linear-gradient(to right, #d9d9d909 0%, #d9d9d970 100%);
+  transform: translateX(-5vw);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.statistique-container .datas .databar .wbcs {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  height: 80rpx;
+  width: 150rpx;
+  margin-right: 20rpx;
+}
+.statistique-container .datas .databar .wbcs image {
+  width: 50rpx;
+  height: 50rpx;
+}
+.statistique-container .datas .databar .wbcs text {
+  color: white;
+  font-size: 30rpx;
+  line-height: 30rpx;
+}
+.statistique-container .datas .databar > text {
+  color: white;
+  font-size: 30rpx;
+  line-height: 30rpx;
+}
+.statistique-container .datas .databar > text:first-child {
+  margin-left: calc(5vw + 40rpx);
+}
+.statistique-container .datas .databar > text:last-child {
+  margin-right: 40rpx;
+}
+.statistique-container .datas .jelly {
+  animation-name: jelly;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+  animation-iteration-count: 1;
+  will-change: transform;
+}
+.statistique-container .datas .left-in {
+  animation: left-in 1.8s cubic-bezier(0.6, 0, 0.4, 1) 1 forwards;
+}
+.statistique-container .back-ball1 {
+  position: absolute;
+  width: 40vw;
+  height: 40vw;
+  border-radius: 50%;
+  border: 2px solid #ff896556;
+  background: rgba(255, 138, 101, 0.08);
+  left: -30vw;
+  top: 78vh;
+  z-index: 0;
+  animation: ball1-in 1.5s cubic-bezier(0.6, 0, 0.4, 1) 1 forwards;
+}
+.statistique-container .back-ball2 {
+  position: absolute;
+  width: 28vw;
+  height: 28vw;
+  border-radius: 50%;
+  border: 2px solid #FF8A6556;
+  background: rgba(255, 138, 101, 0.08);
+  right: -32vw;
+  bottom: -38vh;
+  z-index: 0;
+  animation: ball2-in 2s cubic-bezier(0.6, 0, 0.4, 1) 1 forwards;
+}
+@keyframes ball1-in {
+  from {
+    left: -30vw;
+    top: 78vh;
+    opacity: 0.2;
+  }
+  to {
+    left: 2vw;
+    top: 58vh;
+    opacity: 1;
+  }
+}
+@keyframes ball2-in {
+  from {
+    right: -32vw;
+    bottom: -38vh;
+    opacity: 0.2;
+  }
+  to {
+    right: 12vw;
+    bottom: 10vh;
+    opacity: 1;
+  }
+}
+@keyframes left-in {
+  from {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes jelly {
+  0% {
+    transform: scale(1) translateX(-5vw);
+  }
+  30% {
+    transform: scale(1.05) translateX(-5vw);
+  }
+  50% {
+    transform: scale(0.95) translateX(-5vw);
+  }
+  70% {
+    transform: scale(1.05) translateX(-5vw);
+  }
+  100% {
+    transform: scale(1) translateX(-5vw);
+  }
+}
+@keyframes rouler {
+  0% {
+    transform: rotateX(0);
+  }
+  35% {
+    transform: rotateX(180deg);
+  }
+  100% {
+    transform: rotateX(360deg);
+  }
+}

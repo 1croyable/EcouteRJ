@@ -1,0 +1,11 @@
+{
+  "navigationBarTitleText": "EcouteRJ",
+  "usingComponents": {
+    "app-logo": "/components/logo",
+    "post-history": "/components/post-history/post-history",
+    "post-recommandation": "/components/post-recommandation/post-recommandation",
+    "tabbar": "/components/tabbar/tabbar",
+    "play-board": "/components/play-board/play-board",
+    "plus-d-infos": "/components/plus-d-infos/plus-d-infos"
+  }
+}

@@ -1,0 +1,54 @@
+<view class="statistique-container">
+  <view class="logo">
+    <logo></logo>
+  </view>
+  <view class="canvas-container">
+    <canvas type="webgl" id="webgl" style="width: 100vw; height: 45vh;" disable-scroll="true"></canvas>
+  </view>
+  <view class="datas">
+    <view class="toolbar">
+      <image class="image1" mode="scaleToFill" style="padding-left: 15rpx;" src="/src/菱形.svg"></image>
+      <image class="image2" mode="scaleToFill" src="/src/分享按钮.svg"></image>
+      <view class="{{showAnim ? 'toggleBtn toggleBtnAnime' : 'toggleBtn'}}" style="{{showpodcast ? 'background-color: #FF9800;' : 'background-color: #673AB7'}}" catch:tap="toogleShowFlag">
+        <text wx:if="{{showpodcast}}">podcast</text>
+        <text wx:else>radio</text>
+      </view>
+    </view>
+    <view catch:tap="handleJelly" data-no="1" class="{{ leftInFlag ? 'left-in' : ''}}">
+      <view style="width: 45vw;" class="{{showJelly === '1' ? 'jelly databar' : 'databar' }}">
+        <text>签到天数</text>
+        <text>42天</text>
+      </view>
+    </view>
+    <view catch:tap="handleJelly" data-no="2" class="{{ leftInFlag ? 'left-in' : ''}}">
+      <view style="width: 55vw;" class="{{showJelly === '2' ? 'jelly databar' : 'databar' }}">
+        <text>已连续签到</text>
+        <text>42天</text>
+      </view>
+    </view>
+    <view catch:tap="handleJelly" data-no="3" class="{{ leftInFlag ? 'left-in' : ''}}">
+      <view style="width: 65vw;" class="{{showJelly === '3' ? 'jelly databar' : 'databar' }}">
+        <text>播客完播次数</text>
+        <view class="wbcs">
+          <image src="/src/完播次数.png" mode="scaleToFill"></image>
+          <text>x {{totalCompleted}}</text>
+        </view>
+      </view>
+    </view>
+    <view catch:tap="handleJelly" data-no="4" class="{{ leftInFlag ? 'left-in' : ''}}">
+      <view style="width: 75vw;" class="{{showJelly === '4' ? 'jelly databar' : 'databar' }}">
+        <text>播客总收听时长</text>
+        <text>{{totalPodcast}}min</text>
+      </view>
+    </view>
+    <view style="width: 85vw;" catch:tap="handleJelly" data-no="5" class="{{ leftInFlag ? 'left-in' : '' }}">
+      <view class="{{showJelly === '5' ? 'jelly databar' : 'databar' }}">
+        <text>电台总收听时长</text>
+        <text>{{totalRadio}}min</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="back-ball1"></view>
+  <view class="back-ball2"></view>
+</view>

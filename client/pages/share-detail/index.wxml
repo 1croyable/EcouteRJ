@@ -1,0 +1,3 @@
+<view class="share-container">
+  <plus-d-infos fromShare="{{true}}" info="{{podcastInfo}}" previewAudio="{{previewAudio}}" bind:goHome="goHome"></plus-d-infos>
+</view>

@@ -1,0 +1,46 @@
+<view id="mp-main">
+  <view class="user-info">
+    <view bind:tap="handleJelly" class="{{jellyActive ? 'avatar jelly' : 'avatar' }}">
+      <image hidden="{{!avatarUrl}}" src="{{avatarUrl}}" mode="scaleToFill"></image>
+    </view>
+    <view class="infos">
+      <text>{{userName}}</text>
+    </view>
+  </view>
+  <view class="controlers">
+    <view class="modifier" catch:tap="handleModifyAvatar">
+      <text>上传头像</text>
+      <image src="/src/右箭头.svg" mode="scaleToFill"></image>
+    </view>
+    <view class="modifier">
+      <block wx:if="{{!editingName}}">
+        <text>{{userName}}</text>
+        <image src="/src/编辑.svg" mode="scaleToFill" catch:tap="startEditName"></image>
+      </block>
+      <block wx:else>
+        <input class="username-input" value="{{draftName}}" maxlength="12" placeholder="Nom d'utilisateur" bindinput="onDraftNameInput" />
+        <button class="mini-btn" size="mini" bindtap="cancelEditName">OK</button>
+      </block>
+    </view>
+  </view>
+
+  <view class="black" style="{{choosingAvatar ? 'z-index: 2; opacity: 1;' : 'opacity: 0; pointer-events: none;'}}" catch:tap="close"></view>
+  <view class="avatarBtns-container" style="{{choosingAvatar ? 'opacity: 1; bottom: 0;' : 'opacity: 0; bottom: -100vh;'}}">
+    <view class="usewx">
+      <button disabled="{{loading}}" class="avatarBtn" size="mini" open-type="chooseAvatar" bindchooseavatar="onChooseWeChatAvatar">
+        <image src="/src/使用微信头像.png" mode="scaleToFill"></image>
+      </button>
+    </view>
+    <view class="useperso" size="mini">
+      <button disabled="{{loading}}" class="avatarBtn" open-type="chooseAvatar" bindchooseavatar="onChooseWeChatAvatar">
+        <image src="/src/使用自己的头像.png" mode="scaleToFill"></image>
+      </button>
+    </view>
+    <view class="text-container">
+      <text>使用微信头像或上传自己的照片👆</text>
+      <text>Choisir l’avatar WeChat ou utiliser l'avatar perso</text>
+    </view>
+  </view>
+
+  <view hidden="{{!hasPayloadChanged || loading || choosingAvatar}}" class="enrgistrer" style="{{saving ? 'transform: translate(5rpx, 7rpx); box-shadow: none;' : ''}}" catch:tap="save">保存 sauvegarder</view>
+</view>

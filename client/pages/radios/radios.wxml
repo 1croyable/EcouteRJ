@@ -1,0 +1,74 @@
+<view class="radio-container">
+  <view id="top-texts">
+    <text class="direct">Directs</text>
+    <text class="playingName">{{playingName}}</text>
+  </view>
+  <view class="back">
+    <view class="backReg" style="{{'background-color:' + color + '23; transition: all 0.3s ease-in-out;'}}"></view>
+    <view class="backReg" style="{{'background-color:' + color + '23; transition: all 0.3s ease-in-out;'}}"></view>
+    <view class="backReg" style="{{'background-color:' + color + '23; transition: all 0.3s ease-in-out;'}}"></view>
+  </view>
+  <view class="main">
+    <movable-area class="movable-area-class">
+      <movable-view bindchange="handleMovableViewChange" class="movable-view-class" direction="vertical" inertia="true" style="{{'height: ' + (stations.length * 75 + 25) + 'vh;'}}" friction="4" y="{{moveY}}">
+        <view class="radio-card" wx:for="{{stations}}" wx:key="id" style="{{'box-shadow: 0 0 10px 5px '+item.shadow_color+'80; background-color: '+item.color+'C2;'}}">
+          <view class="shadow-border"></view>
+          <view class="poster-container" style="{{activeStation === item.station ? 'top: 8%;' : ''}}">
+            <image mode="scaleToFill" class="poster" src="{{'/src/posters/' + item.station + '.png'}}"></image>
+          </view>
+          <view style="{{activeStation === item.station ? 'bottom: 20rpx; width: 95%; height: 400rpx; border-radius: 90rpx' : ''}}" class="controlor-container">
+            <button wx:if="{{!loading && activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
+              <text>écouter</text>
+            </button>
+            <view wx:if="{{activeStation === item.station}}" class="controlors-wx-if">
+              <view class="controlors" wx:if="{{!loading}}">
+                <view class="subtitles">
+                  <text>旧</text>
+                  <text>新</text>
+                </view>
+                <view class="progress">
+                  <view class="played" style="{{ usePositionProgress ?  ('width: ' + positionProgress + '%;') : ('width: ' + playedTime / progressTotalDuration * 100 + '%;')}}"></view>
+                  <view class="ball" catch:touchstart="handleTouchStart" catch:touchmove="handleTouchMove" catch:touchend="handleTouchEnd" catch:touchcancel="handleTouchEnd" style="{{ usePositionProgress ? ('left: ' + positionProgress + '%;') : ('left: ' + playedTime / progressTotalDuration * 100 + '%;')}}"></view>
+                </view>
+                <view class="time">{{formattedTime}}</view>
+                <view class="btns">
+                  <view class="dernier5" catch:tap="handleDernier5">
+                    <image src="/src/后退5秒.svg" mode="scaleToFill" />
+                  </view>
+                  <view class="player" catch:tap="togglePlay">
+                    <image src="/src/播放 (1).svg" mode="scaleToFill" wx:if="{{!isPlaying}}" />
+                    <image src="/src/暂停.svg" mode="scaleToFill" wx:else/>
+                  </view>
+                  <view class="avant5" catch:tap="handleAvant5">
+                    <image src="/src/前进5秒.svg" mode="scaleToFill" />
+                  </view>
+                </view>
+                <view class="retour" style="{{!formattedTime ? 'visibility: hidden;' : ''}}" catch:tap="retour">
+                    retour au direct
+                </view>
+              </view>
+              <view wx:else class="cadre">
+                <view class="subtitles">
+                  <text></text>
+                  <text></text>
+                </view>
+                <view class="progress"></view>
+                <view class="time">- --:--</view>
+                <view class="btns">
+                  <view class="dernier5"> </view>
+                  <view class="player"> </view>
+                  <view class="avant5"> </view>
+                </view>
+                <view></view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </movable-view>
+    </movable-area>
+  </view>
+</view>
+
+<view id="tabbar-container" class="{{ isPlaying ? 'hideTabbar' : ''}}">
+  <tabbar activate="1"></tabbar>
+</view>

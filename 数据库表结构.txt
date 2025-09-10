@@ -1,0 +1,108 @@
+create table daily_podcast_recommendation
+(
+    id              varchar(255)  not null
+        primary key,
+    station         varchar(50)   not null,
+    title           varchar(255)  not null,
+    description     text          null,
+    url             varchar(500)  not null,
+    duration        int           null,
+    created_at      int           not null,
+    cover_image     longtext      null,
+    direct_url      varchar(1024) null,
+    content_length  bigint        null,
+    url_resolved_at datetime      null
+)
+    collate = utf8mb4_general_ci;
+
+create index wechat_openid
+    on podcast_history (wechat_openid);
+
+CREATE TABLE `subtitle_cache` (
+  `subtitle_id` bigint NOT NULL AUTO_INCREMENT,
+  `url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `start_time` float NOT NULL,
+  `end_time` float NOT NULL,
+  `transcript` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `source` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT 'azure',
+  `cached_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`subtitle_id`),
+  KEY `idx_url_start_time` (`url`,`start_time`)
+) ENGINE=InnoDB AUTO_INCREMENT=5410 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+
+create index idx_url_start_time
+    on subtitle_cache (url, start_time);
+
+
+CREATE TABLE `users` (
+  `user_id` bigint NOT NULL AUTO_INCREMENT,
+  `wechat_openid` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `username` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `avatar_url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `vip_token` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT 'VIP subscription status',
+  `playback_speed` float DEFAULT '1' COMMENT 'Playback speed preference',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `last_login` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `total_words` int DEFAULT '0' COMMENT 'Total words looked up',
+  `mastered_words` int DEFAULT '0' COMMENT 'Words fully learned',
+  `checkins` int DEFAULT '0' COMMENT 'Days logged in',
+  `consecutive_days` int DEFAULT '0' COMMENT 'Streak count',
+  `total_podcasts` int DEFAULT '0' COMMENT 'Podcasts listened to',
+  PRIMARY KEY (`user_id`),
+  UNIQUE KEY `wechat_openid` (`wechat_openid`),
+  UNIQUE KEY `email` (`email`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+
+
+CREATE TABLE `listening_logs` (
+  `log_id` bigint NOT NULL AUTO_INCREMENT COMMENT '日志主键 ID',
+  `wechat_openid` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '微信 OpenID',
+  `podcast_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL COMMENT '播客 ID',
+  `last_position` int DEFAULT '0' COMMENT '最后播放位置（秒）',
+  `total_listened_pourcentage` int DEFAULT '0' COMMENT '累计收听时长（百分比）',
+  `completed` tinyint(1) DEFAULT '0' COMMENT '是否已完整播放至结尾',
+  `subtitle_cursor` int DEFAULT '0' COMMENT '字幕加载进度（以秒为单位的最大时间戳）',
+  `segment_json` json DEFAULT NULL COMMENT '分段情况',
+  `played_segments_sec` json DEFAULT NULL COMMENT '实际分段秒数情况',
+  `completed_times` int DEFAULT '0' COMMENT '完播次数',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+  `last_updated` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间',
+  PRIMARY KEY (`log_id`),
+  UNIQUE KEY `unique_wechat_openid_podcast` (`wechat_openid`,`podcast_id`),
+  KEY `podcast_id` (`podcast_id`),
+  CONSTRAINT `listening_logs_ibfk_2` FOREIGN KEY (`podcast_id`) REFERENCES `podcast_archive` (`podcast_id`) ON DELETE CASCADE,
+  CONSTRAINT `listening_logs_ibfk_3` FOREIGN KEY (`wechat_openid`) REFERENCES `users` (`wechat_openid`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+CREATE TABLE `podcast_archive` (
+  `podcast_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL COMMENT '唯一播客 ID',
+  `title` varchar(255) COLLATE utf8mb4_general_ci NOT NULL COMMENT '播客标题',
+  `url` varchar(500) COLLATE utf8mb4_general_ci NOT NULL COMMENT 'MP3',
+  `player_url` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '嵌入播放器链接',
+  `duration` int DEFAULT NULL COMMENT '时长（秒）',
+  `published_at` datetime DEFAULT NULL COMMENT '发布时间',
+  `site` varchar(100) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '所属网站',
+  `show_id` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '所属节目 ID',
+  `show_title` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '所属节目标题',
+  `show_url` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '节目页链接',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `last_updated` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
+  `cover_image` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
+  `content_length` bigint DEFAULT NULL,
+  `direct_url` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  PRIMARY KEY (`podcast_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+
+CREATE TABLE IF NOT EXISTS live_sessions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  wechat_openid VARCHAR(128) NOT NULL,
+  station VARCHAR(64) NOT NULL,
+  segment_start INT NOT NULL,
+  segment_end INT NOT NULL,
+  position FLOAT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_live_session (wechat_openid, station)
+);

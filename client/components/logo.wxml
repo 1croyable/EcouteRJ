@@ -1,0 +1,6 @@
+<!--components/logo.wxml-->
+<view class="logo">
+  <text>Ecoute</text>
+  <text>R</text>
+  <text>J</text>
+</view>

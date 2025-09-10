@@ -1,0 +1,107 @@
+<!--pages/home.wxml-->
+<view id="home-container" class="{{containerSmall ? 'small' : ''}}">
+  <app-logo id="logo"></app-logo>
+  <!-- 继续观看 -->
+  <view id="continue">
+    <text class="sub-title-text">prendre avec ce profile</text>
+    <view id="history-list" wx:if="{{podcastHistory.length !== 0}}">
+      <block wx:for="{{podcastHistory}}" wx:key="id">
+        <post-history bind:playBoardUp="handlePlayBoardUp" bind:play="handlePlayEvent" log="{{item}}" loading="{{loading}}" bind:loadingChange="handleLoadingChange" bind:open-info-page="handleInfoOpen" bind:open-more-action="handleMoreAction"></post-history>
+      </block>
+    </view>
+    <view wx:else>
+      <image id="no-history-background" src="/src/没有历史记录背景图.png"></image>
+    </view>
+  </view>
+  <!-- 今日推荐 -->
+  <view id="recommandation">
+    <view style="position: relative;">
+      <text class="sub-title-text">recommandation du jour</text>
+      <image style="transition: all 0.12s ease-in-out; border-radius: 50%;" class="{{isReFetchDailyPodcastsClicked ? 'renew-image-bright' : ''}}" bind:tap="reFetchDailyPodcasts" id="renew" src="/src/Renew-outlined.svg"></image>
+    </view>
+
+    <block wx:for="{{podcastsRecommended}}" wx:key="id">
+      <post-recommandation bind:recOpenPlusInfo="handleInfoOpen" bind:recordLog="handleRecord" bind:play="handlePlayEvent" loading="{{loading}}" info="{{item}}" bind:playBoardUp="handlePlayBoardUp"></post-recommandation>
+    </block>
+  </view>
+</view>
+
+<!-- 底部导航栏 -->
+<tabbar style="z-index: 997;" activate="0"></tabbar>
+
+<!-- 上升的播放窗口 -->
+<view hidden="{{ !showPlayBoardOneUsed }}">
+  <play-board style="z-index: 998;" show="{{showPlayBoardOneUsed}}" bind:playboardMoreActionClick="handleMoreAction"></play-board>
+</view>
+
+<!-- 信息页 -->
+<view class="{{openFlag ? 'opacity-container-closed' : 'opacity-container-opened'}}" style="{{opacityStyle}}">
+  <view class="info-container" wx:if="{{showInfo}}" style="{{infoStyle}}" animation="{{infoAnimation}}">
+    <view class="black-back" style="{{blackStyle}}"></view>
+    <plus-d-infos fromShare="{{false}}" info="{{podcastInfo}}" previewAudio="{{previewAudio}}" bind:close-info-page="handleInfoClose" bind:play="handlePlayEvent"></plus-d-infos>
+  </view>
+</view>
+
+<!-- 更多操作页 -->
+<view style="{{blackMoreActionStyle}}" class="black-moreAction" catch:tap="closeMoreAction"></view>
+<view class="moreAction" style="{{showMoreAction ? 'bottom: 0; opacity: 1;' : 'bottom: -80%; opacity: 0;'}}">
+  <view class="moreActionImageContainer">
+    <image src="{{moreActionInfo.cover_image}}" mode="scaleToFill"></image>
+  </view>
+  <text class="moreAction-title">{{moreActionInfo.title}}</text>
+  <text class="moreAction-station">{{moreActionInfo.site}}</text>
+  <view class="controllers">
+    <view class="tele">
+      <button size="mini" class="btn" data-type="1" catch:tap="handleMoreActionBtnClick" hover-class="btn-hover" style="{{downloading ? 'box-shadow: inset 0 0 10rpx 5rpx rgba(0, 0, 0, 0.8); transform: translate(8rpx, 8rpx);' : ''}}">
+        <view wx:if="{{!downloading}}" class="no-downloading">
+          <image wx:if="{{!existed}}" src="/src/下载.svg" mode="scaleToFill"></image>
+          <image wx:else src="/src/下载完成 - 白.svg" mode="scaleToFill"></image>
+        </view>
+        <view wx:else class="downloading">
+          <view class="download-background" style="{{downloadProgressWidth}}"></view>
+          <view class="chiffre">
+            <view style="{{'top: ' + downloadProgress[0] * -20 + 'px;'}}">
+              <text>0</text>
+              <text>1</text>
+              <text>2</text>
+              <text>3</text>
+              <text>4</text>
+              <text>5</text>
+              <text>6</text>
+              <text>7</text>
+              <text>8</text>
+              <text>9</text>
+            </view>
+            <view style="{{'top: ' + downloadProgress[1] * -20 + 'px;'}}">
+              <text>0</text>
+              <text>1</text>
+              <text>2</text>
+              <text>3</text>
+              <text>4</text>
+              <text>5</text>
+              <text>6</text>
+              <text>7</text>
+              <text>8</text>
+              <text>9</text>
+            </view>
+          </view>
+        </view>
+      </button>
+    </view>
+    <view class="plusInfo">
+      <button size="mini" class="btn" data-type="2" catch:tap="handleMoreActionBtnClick" hover-class="btn-hover">
+        <image src="/src/info.svg" mode="scaleToFill"></image>
+      </button>
+    </view>
+    <view class="partage">
+      <button size="mini" class="btn" open-type="share" data-pid="{{moreActionInfo.podcast_id}}" data-title="{{moreActionInfo.title}}" data-site="{{moreActionInfo.site}}" data-cover="{{moreActionInfo.cover_image}}" hover-class="btn-hover">
+        <image src="/src/分享 未分享.svg" mode="scaleToFill"></image>
+      </button>
+    </view>
+    <view class="play">
+      <button size="mini" class="btn" data-type="3" catch:tap="handleMoreActionBtnClick" hover-class="btn-hover">
+        <image src="/src/点击播放 - 黑.svg"></image>
+      </button>
+    </view>
+  </view>
+</view>

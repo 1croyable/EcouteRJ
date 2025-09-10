@@ -1,0 +1,12 @@
+<view class="subtitle-container" catch:touchstart="onTouchStart" catch:touchmove="onTouchMove" catch:touchend="onTouchEnd" catch:touchcancel="onTouchEnd">
+  <view class="subtitle-scroll" style="{{ 'transform: translateY(' + scrollY + 'px);' + ( smoothAnimation ? ' transition: transform ' + transitionDuration + 'ms cubic-bezier(.54,.77,.77,1.14);' : '')}}" catch:transitionend="onTransitionEnd" catch:touchstart="onTouchStart" catch:touchmove="onTouchMove" catch:touchend="onTouchEnd" catch:touchcancel="onTouchEnd">
+    <text wx:for="{{subtitles}}" wx:key="index" class="subtitle {{activateIndex === index ? 'activate' : ''}}" style="{{activateIndex === index ? 'font-size: ' + activeSubtitleFontSize + 'px;' : 'font-size: ' + (activeSubtitleFontSize >= 14 ? activeSubtitleFontSize - 3 : 11) + 'px;'}}">{{item.transcript}}</text>
+  </view>
+  <view class="subtitle-controller" hidden="{{hideCrontroller}}">
+    <text class="time">{{subtitleStartTime}}</text>
+    <image catch:touchstart="blank" catch:touchend="retourner" wx:if="{{!hideCtlPlay}}" class="play" src="/src/跳转播放.svg"></image>
+    <image wx:else class="play" src="/src/不能跳转播放.svg"></image>
+  </view>
+</view>
+
+<canvas id="measureCanvas" type="2d" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;"></canvas>

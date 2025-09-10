@@ -1,0 +1,33 @@
+<view id="compte-main">
+  <view class="user-info">
+    <view bind:tap="handleJelly" data-type="1" class="{{jellyActive === '1' ? 'avatar jelly' : 'avatar' }}">
+      <image hidden="{{!avatarUrl}}" src="{{avatarUrl}}" mode="scaleToFill"></image>
+    </view>
+    <view class="infos">
+      <text>{{userName}}</text>
+      <text>{{bienvenuText}}</text>
+    </view>
+  </view>
+  <view bind:tap="handleJelly" data-type="2" class="{{jellyActive === '2' ? 'vip jelly-vip' : 'vip'}}">
+    <view class="ifNotVIP" hidden="{{ifVIP}}">
+      <button class="watchAdBtn" catch:tap="watchAd">
+        <image mode="scaleToFill" src="/src/广告视频.svg"></image>
+        <text>签到</text>
+      </button>
+    </view>
+    <view class="vipImage">
+      <image mode="scaleToFill" src="/src/VIP.svg"></image>
+    </view>
+    <view class="texts">
+      <text>Profitez des avantages prémium</text>
+      <text>Profitez de vos podcasts avec IA interpréteur et sans publicité</text>
+    </view>
+  </view>
+  <view class="otherPages">
+    <block wx:for="{{otherpages}}" wx:key="index">
+      <compte-plus-pages text="{{item.text}}" path="{{item.path}}"></compte-plus-pages>
+    </block>
+  </view>
+</view>
+
+<tabbar activate="3"></tabbar>

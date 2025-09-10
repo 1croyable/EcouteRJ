@@ -1,0 +1,50 @@
+<view class="progress-bar-container">
+  <view class="progress-bar-main">
+    <view class="back">
+      <view class="inside">
+        <view class="baguette">
+          <view class="couteau-container">
+            <view class="temp-timer-container" style="{{tempTimeStyle}}">
+              <text class="temp-timer" style="{{rotateCouteau ? 'opacity: 1;' : 'opacity: 0;'}}">{{tempTime}}</text>
+            </view>
+            <image hidden="{{loading}}" catch:touchcancel="handlePointerTouchEnd" catch:touchmove="handleTouchMove" catch:touchstart="handlePointerTouchStart" catch:touchend="handlePointerTouchEnd" class="couteau" style="left: {{rotateCouteau ? newPosition : markerPosition}}%; transition: transform 0.25s ease; transform: {{rotateCouteau ? 'translate(-30%, -30%) rotateZ(180deg)' : 'translate(-30%, -50%)'}};" src="/src/指针.png"></image>
+          </view>
+          <view class="baguetteImg">
+            <!-- 这里放的是动态渲染的多段view+image组合 -->
+            <block wx:for="{{playedSegments}}" wx:key="index">
+              <view class="played-segment" style="left: {{item.start}}%; width: {{item.end - item.start}}%;">
+                <image src="/src/已播放.png" class="played-segment-image" style="left: {{ - item.start / 100 * progressBarInnerWidth }}px; width: {{progressBarInnerWidth}}px;"></image>
+              </view>
+            </block>
+          </view>
+          <view class="crop-wrapper" style="{{'width: ' + loadedPercentage + '%;'}}">
+            <image class="notPlay" src="/src/未播放.png"></image>
+          </view>
+          <image class="contour" style="z-index: 1;" src="/src/轮廓线.png"></image>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="progress-bar-btns">
+    <view class="times">
+      <text>{{currentTimeFormatted}}</text>
+      <text>{{duration}}</text>
+    </view>
+    <view class="btns" wx:if="{{!loading}}">
+      <image bind:tap="avant15" class="btn-15" src="/src/后退15.svg"></image>
+      <view bind:tap="togglePlayState">
+        <image wx:if="{{isPlaying}}" class="btn-play" src="/src/正在播放.gif"></image>
+        <image wx:else class="btn-play" style="width: 60rpx; height: 60rpx; transform: translate(-50%, -5%);" src="/src/暂停.svg"></image>
+      </view>
+      <image bind:tap="devant15" class="btn-15" src="/src/前进15.svg"></image>
+    </view>
+    <view class="btns-loading" wx:else>
+      <view class="smallball"></view>
+      <view class="smallball"></view>
+      <view class="smallball"></view>
+      <view class="smallball"></view>
+      <view class="bigball"></view>
+      <view class="shadow"></view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,274 @@
+#mp-main {
+  background-color: black;
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 100rpx 7vw 100rpx 7vw;
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  align-items: center;
+  gap: 80rpx;
+  overflow: hidden;
+  position: relative;
+
+  .user-info {
+    width: 100%;
+    height: 160rpx;
+    display: flex;
+    align-items: center;
+    gap: 40rpx;
+
+    .avatar {
+      width: 160rpx;
+      height: 160rpx;
+      border-radius: 50%;
+      background-color: aliceblue;
+      overflow: hidden;
+
+      image {
+        width: 100%;
+        height: 100%;
+      }
+    }
+
+    .infos {
+      width: 50%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+
+      text {
+        color: #FFA726;
+        font-size: 30rpx;
+        line-height: 30rpx;
+        font-weight: bold;
+      }
+    }
+  }
+
+  .controlers {
+    width: 100%;
+    height: 300rpx;
+    display: flex;
+    flex-direction: column;
+    justify-content: start;
+    gap: 50rpx;
+
+    .modifier {
+      display: grid;
+      grid-template-columns: 88% 12%;
+      gap: 20rpx;
+
+      .mini-btn {
+        width: 65rpx;
+        height: 65rpx;
+        padding: 0;
+        font-size: 28rpx;
+        line-height: 65rpx;
+        border-radius: 15rpx;
+        background: linear-gradient(108deg, #FF9800 0%, #BF360C 100%);
+        transform: translate(-12rpx, -10rpx);
+      }
+
+      text {
+        height: 70rpx;
+        box-sizing: border-box;
+        padding-left: 20rpx;
+        color: white;
+        font-size: 35rpx;
+        line-height: 50rpx;
+        border-bottom: 2px solid white;
+      }
+
+      input {
+        height: 70rpx;
+        box-sizing: border-box;
+        padding-left: 20rpx;
+        color: grey;
+        font-size: 40rpx;
+        line-height: 50rpx;
+        border-bottom: 2px solid white;
+      }
+
+      image {
+        width: 40rpx;
+        height: 40rpx;
+      }
+    }
+  }
+
+  .black {
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.3);
+    transition: opacity 0.2s ease-in-out;
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .avatarBtns-container {
+    z-index: 3;
+    width: 600vw;
+    transition: bottom 0.35s ease-in-out, opacity 0.8s cubic-bezier(1, .07, .55, .56);
+    height: 600vw;
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, 89%);
+    background: radial-gradient(circle, #929292, #000000);
+    border-radius: 50%;
+
+    .usewx {
+      position: absolute;
+      left: 50%;
+      transform: translate(calc(-50% - 130rpx), -50rpx);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20rpx;
+
+      .avatarBtn {
+        width: 220rpx;
+        height: 220rpx;
+        border-radius: 40rpx;
+        padding: 0;
+        transform: rotateZ(-10deg);
+        margin-bottom: 40rpx;
+        border: 1px solid grey;
+        box-shadow: 0 0 50rpx 5rpx rgb(143, 160, 135);
+        animation: avatar-bob-left 2000ms cubic-bezier(.22,.8,.3,1.1) infinite alternate;
+        will-change: transform;
+
+        image {
+          width: 220rpx;
+          height: 220rpx;
+          pointer-events: none;
+        }
+      }
+    }
+
+    .text-container {
+      display: flex;
+      flex-direction: column;
+      align-self: center;
+      gap: 20rpx;
+
+      position: absolute;
+      top: 220rpx;
+      left: 50%;
+      transform: translateX(-50%);
+      
+      text {
+        color: rgba(255, 255, 255, 0.75);
+        font-size: 26rpx;
+        line-height: 26rpx;
+        text-align: center;
+      }
+    }
+
+    .useperso {
+      position: absolute;
+      right: 50%;
+      transform: translate(calc(50% + 120rpx), -100rpx);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20rpx;
+
+      .avatarBtn {
+        width: 250rpx;
+        height: 250rpx;
+        border-radius: 40rpx;
+        transform: rotateZ(5deg);
+        padding: 0;
+        border: 1px solid grey;
+        margin-bottom: 40rpx;
+        box-shadow: 0 0 50rpx 5rpx rgb(187, 140, 96);
+        animation: avatar-bob-right 2000ms cubic-bezier(.22,.8,.3,1.1) infinite alternate;
+        will-change: transform;
+
+        image {
+          width: 250rpx;
+          height: 250rpx;
+          pointer-events: none;
+        }
+      }
+    }
+  }
+
+  .enrgistrer {
+    position: absolute;
+    right: 13vw;
+    bottom: 13vh;
+    width: 280rpx;
+    height: 70rpx;
+    border-radius: 35rpx;
+    background-color: #FF9800;
+    font-size: 28rpx;
+    line-height: 70rpx;
+    text-align: center;
+    box-shadow: 5rpx 7rpx 0 5rpx #644311;
+  }
+}
+
+
+.jelly {
+  animation-name: jelly;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+  animation-iteration-count: 1;
+  will-change: transform;
+}
+
+@keyframes jelly {
+  0% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.05);
+  }
+
+  50% {
+    transform: scale(0.95);
+  }
+
+  70% {
+    transform: scale(1.05);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes avatar-bob-left {
+  0% {
+    transform: rotateZ(-10deg) translate(0, 0);
+  }
+
+  45% {
+    transform: translate(-6rpx, -44rpx) rotateZ(-12deg);
+  }
+
+  100% {
+    transform: rotateZ(-10deg) translate(0, 0);
+  }
+}
+
+@keyframes avatar-bob-right {
+  0% {
+    transform: rotateZ(5deg) translate(0, 0);
+  }
+
+  60% {
+    transform: translate(6rpx, -44rpx) rotateZ(7deg);
+  }
+
+  100% {
+    transform: rotateZ(5deg) translate(0, 0);
+  }
+}

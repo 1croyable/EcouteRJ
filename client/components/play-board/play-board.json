@@ -1,0 +1,8 @@
+{
+  "component": true,
+  "usingComponents": {
+    "app-logo": "/components/logo",
+    "progress": "/components/progress/progress",
+    "soutitres": "/components/soutitres/soutitres"
+  }
+}

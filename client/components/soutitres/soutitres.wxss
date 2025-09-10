@@ -1,0 +1,65 @@
+.subtitle-container {
+  width: 100%;
+  height: 42vh;
+  position: absolute;
+  bottom: 60rpx;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+}
+.subtitle-container .subtitle-scroll {
+  width: 95%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  gap: 0;
+  align-items: center;
+}
+.subtitle-container .subtitle-scroll .subtitle {
+  display: inline-block;
+  line-height: 20px;
+  width: 100%;
+  height: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  margin: 0;
+  padding: 0;
+  color: #A9A9A9;
+  flex-shrink: 0;
+  transition: all 300ms ease-out;
+}
+.subtitle-container .subtitle-scroll .activate {
+  font-weight: bold;
+  color: #D7CCC2;
+}
+.subtitle-container .subtitle-controller {
+  pointer-events: none;
+  position: absolute;
+  top: 38.2%;
+  transform: translateY(-50%);
+  width: 100%;
+  height: 30px;
+  background: linear-gradient(to right, #ffab2d0a 0, #ffab2d0a 10%, #f09e0525 41%, #f09e0525 63%, #ffab2d0a 90%, #ffab2d0a 100%);
+  border-radius: 20rpx;
+}
+.subtitle-container .subtitle-controller .time {
+  position: absolute;
+  left: 20rpx;
+  top: -15rpx;
+  font-size: 24rpx;
+  line-height: 24rpx;
+  color: #beb7b7;
+}
+.subtitle-container .subtitle-controller .play {
+  pointer-events: auto;
+  z-index: 9999;
+  width: 46rpx;
+  height: 46rpx;
+  position: absolute;
+  right: 30rpx;
+  top: -3rpx;
+}

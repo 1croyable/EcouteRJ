@@ -1,0 +1,6 @@
+<view class="compte-plus-page-container" bind:tap="handleOpenPage">
+  <view class="text-container">
+    <text>{{ text }}</text>
+  </view>
+  <image src="/src/右箭头.svg" mode="scaleToFill" />
+</view>

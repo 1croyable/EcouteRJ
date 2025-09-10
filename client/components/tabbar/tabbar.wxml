@@ -1,0 +1,22 @@
+<!--components/tabbar/tabbar.wxml-->
+<view class="tabbar-container">
+  <view class="tab-item" bindtap="onTabSelect" data-index="0">
+    <image class="tab-icon" src="{{activate === 0 ? '/src/耳机1.svg' : '/src/耳机.svg'}}"></image>
+    <text class="tab-text" style="color: {{activate === 0 ? '#FFCC80' : ''}}">听</text>
+  </view>
+
+  <view class="tab-item" bindtap="onTabSelect" data-index="1">
+    <image class="tab-icon" src="{{activate === 1 ? '/src/icon_电台-activate.svg' : '/src/icon_电台.svg'}}"></image>
+    <text class="tab-text" style="color: {{activate === 1 ? '#FFCC80' : ''}}">电台</text>
+  </view>
+
+  <!-- <view class="tab-item" bindtap="onTabSelect" data-index="2">
+    <image class="tab-icon" src="{{activate === 2 ? '/src/发现-activate.svg' : '/src/发现.svg'}}"></image>
+    <text class="tab-text" style="color: {{activate === 2 ? '#FFCC80' : ''}}">发现</text>
+  </view> -->
+
+  <view class="tab-item" bindtap="onTabSelect" data-index="2">
+    <image class="tab-icon" src="{{activate === 2 ? '/src/tabbar-账户-activate.svg' : '/src/tabbar-账户.svg'}}"></image>
+    <text class="tab-text" style="color: {{activate === 2 ? '#FFCC80' : ''}}">账户</text>
+  </view>
+</view>
