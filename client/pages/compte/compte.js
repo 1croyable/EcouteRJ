@@ -9,13 +9,12 @@ Page({
     otherpages: [
       { index: 0, text: 'Modifier le profil 账户设置', path: '/pages/modifier-le-profil/modifier-le-profil' },
       { index: 1, text: 'Statistiques 统计数据', path: '/pages/statistiques/statistiques' },
-      { index: 2, text: 'FAQ 帮助', path: '/pages/faq/faq' }
     ],
     jellyActive: '0',
     userName: '',
     avatarUrl: '',
     bienvenuText: '',
-    ifVIP: false
+    ifVIP: true
   },
 
   handleJelly(e) {
@@ -30,7 +29,7 @@ Page({
     }, 400);
   },
 
-  async onLoad(options) {
+  async onLoad() {
     const { userInfo } = app.globalData;
     const days = Number(userInfo.days);
     const bienvenuText = days === 0 ? '欢迎回来！\n今天是我们第一次相遇' : `欢迎回来！\n我们已经认识 ${days} 天了!`;
@@ -49,13 +48,7 @@ Page({
       })
     })
 
-    let ifVIP = false;
-    const expDate = this.parseVipExpireLocal(vip_expires_at); // 解析到本地时间的 Date 对象
-
-    console.log(expDate)
-    if (expDate) {
-      ifVIP = Date.now() <= expDate.getTime();
-    }
+    const ifVIP = vip_expires_at ? (new Date() < new Date(vip_expires_at)) : false
 
     this.setData({ userName: userInfo.username, avatarUrl: userInfo.avatar_url, bienvenuText, ifVIP });
     wx.loadFontFace({
@@ -74,34 +67,6 @@ Page({
     app.on('update:userInfo.avatarUrl', this._handleUpdateAvatar);
   },
 
-  parseVipExpireLocal(v) {
-    console.log(v)
-    if (v == null) return null;
-
-    if (v.includes('T') || /[zZ]|[+\-]\d{2}:\d{2}$/.test(v)) {
-      const d = new Date(v);
-      return d;
-    } else {
-      return null;
-    }
-  },
-
-  watchAd() {
-    // 展示激励视频广告
-    if (this.data.rewardedVideoAd && this.data.adLoaded) {
-      this.data.rewardedVideoAd.show().catch(() => {
-        // 拉取失败，手动重新拉取
-        this.data.rewardedVideoAd.load()
-          .then(() => this.data.rewardedVideoAd.show())
-          .catch(err => {
-            wx.showToast({ title: '广告加载失败', icon: 'none' });
-          });
-      });
-    } else {
-      wx.showToast({ title: '广告未准备好', icon: 'none' });
-    }
-  },
-
   /**
    * 生命周期函数--监听页面初次渲染完成
    */
@@ -114,6 +79,34 @@ Page({
    */
   onShow() {
     wx.hideHomeButton();
+  },
+
+  checkIn() {
+    // 获取用户当前时区的当天最后一分钟
+    const now = new Date();
+    const endOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      23, 59, 59, 999
+    );
+
+    const vip_expires_at = endOfDay.toISOString()
+
+    wx.request({
+      url: 'http://127.0.0.1:3000/user/checkIn',
+      method: 'POST',
+      data: {
+        wechat_openid: app.globalData.userInfo.openid,
+        vip_expires_at,
+        now: now.toISOString()
+      },
+      success: (res) => {
+        wx.showToast({ title: '签到成功', icon: 'success' });
+        app.globalData.userInfo.vip_expires_at = vip_expires_at;
+        this.setData({ ifVIP: true });
+      }
+    });
   },
 
   /**
@@ -148,7 +141,21 @@ Page({
   /**
    * 用户点击右上角分享
    */
-  onShareAppMessage() {
+  onShareAppMessage(res) {
+    if (res.from !== 'button') return;
 
+    return {
+      title: "我在EcouteRJ打卡: 一个法语播客小程序",
+      path: `/pages/index/index`,
+      imageUrl: '/src/登录背景设计图.png'
+    };
+  },
+
+  onShareTimeline() {
+    return {
+      title: "我在EcouteRJ打卡: 一个法语播客小程序",
+      path: `/pages/index/index`,
+      imageUrl: '/src/登录背景设计图.png'
+    };
   }
 })

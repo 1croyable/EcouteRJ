@@ -9,10 +9,10 @@
     </view>
   </view>
   <view bind:tap="handleJelly" data-type="2" class="{{jellyActive === '2' ? 'vip jelly-vip' : 'vip'}}">
-    <view class="ifNotVIP" hidden="{{ifVIP}}">
-      <button class="watchAdBtn" catch:tap="watchAd">
-        <image mode="scaleToFill" src="/src/广告视频.svg"></image>
-        <text>签到</text>
+    <view class="ifNotVIP" wx:if="{{!ifVIP}}">
+      <button class="watchAdBtn" open-type="share" catch:tap="checkIn">
+        <image mode="scaleToFill" src="/src/分享按钮.svg"></image>
+        <text>分享以签到</text>
       </button>
     </view>
     <view class="vipImage">
@@ -27,6 +27,9 @@
     <block wx:for="{{otherpages}}" wx:key="index">
       <compte-plus-pages text="{{item.text}}" path="{{item.path}}"></compte-plus-pages>
     </block>
+  </view>
+  <view class="publicAccount">
+    <image mode="scaleToFill" src="/src/个人主页公众号引导.png"></image>
   </view>
 </view>
 

@@ -1,0 +1,51 @@
+# 服务器配置
+server:
+  port: 3000           # 服务器端口
+  host: ""
+  environment: development # 当前运行环境
+
+db:
+  type: mysql          # 数据库类型 (mysql/mariadb/postgres)
+  host: ""
+  port: 3306           # 数据库端口
+  user: ""
+  password: ""
+  database: ecouterj         # 数据库名称
+  connectionLimit: 10  # 最大连接数
+  queueLimit: 0        # 排队连接数限制
+  waitForConnections: true # 是否等待可用连接
+
+# JWT 配置
+jwt:
+  secret: ""
+  defaultExpires: 7d                 # 默认过期时间
+
+# 日志配置
+logging:
+  level: info
+  output: console
+  file: logs/app.log      # 日志文件路径
+
+# 跨域配置
+cors:
+  origin: 直接配置了* # 允许的前端源
+  methods: GET, POST, PUT, DELETE, OPTIONS # 允许的请求方法
+  allowedHeaders: Content-Type, Authorization # 允许的请求头
+  credentials: true       # 是否允许携带 Cookie
+
+wx:
+  WECHAT_APP_ID: ""
+  WECHAT_APP_SECRET: ""
+
+radio:
+  API_URL: ""
+  RADIO_API_KEY: ""
+
+azure:
+  AZURE_SPEECH_KEY: ""
+  AZURE_SPEECH_REGION: eastus
+  AZURE_STORAGE_SAS_TOKEN: ""
+
+public:
+  BASE_URL: ""
+  SOCKS_URL: ""

@@ -10,7 +10,9 @@ Page({
     totalRadio: 0,
     showpodcast: true,
     showAnim: false,
-    totalCompleted: 0
+    totalCompleted: 0,
+    totalCheckIns: 0,
+    consecutiveCheckIns: 0
   },
 
   barGroups: null,          // 存放柱子实例
@@ -226,9 +228,10 @@ Page({
   async onLoad() {
     // 加载带渲染的数据
     const app = getApp();
+    const today = new Date();
     const data = await new Promise((resolve, reject) => {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getStatistics?wechat_openid=' + app.globalData.userInfo.openid,
+        url: 'http://127.0.0.1:3000/poadcast/getStatistics?wechat_openid=' + app.globalData.userInfo.openid + '&clientToday=' + today.toISOString(),
         method: "GET",
         success(res) {
           resolve(res.data);
@@ -242,7 +245,7 @@ Page({
 
     console.log("得到的数据是：", data);
     this.renderData = data;
-    this.setData({ totalPodcast: data.totalPodcast, totalRadio: data.totalRadio, totalCompleted: data.totalCompleted})
+    this.setData({ totalPodcast: data.totalPodcast, totalRadio: data.totalRadio, totalCompleted: data.totalCompleted, totalCheckIns: data.totalCheckIns, consecutiveCheckIns: data.consecutiveCheckIns })
   },
 
   async onReady() {

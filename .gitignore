@@ -1,0 +1,43 @@
+# ===== Secrets & credentials =====
+.env
+.env.*
+!.env.example
+server/server-node/config/config.yaml
+*.pem
+*.key
+
+# ===== Database dumps (contain user data) =====
+*.sql
+*.sql.gz
+
+# ===== User uploads / runtime data =====
+server/server-node/public/avatar/
+server/server-node/tempAudios/
+server/tempAudios/
+server/lives/
+
+# ===== Logs =====
+*.log
+logs/*.log
+
+# ===== Dependencies =====
+node_modules/
+
+# ===== WeChat Mini Program private settings =====
+client/project.private.config.json
+
+# ===== IDE (JetBrains) — local DB connections & workspace =====
+.idea/workspace.xml
+.idea/dataSources.xml
+.idea/dataSources.local.xml
+.idea/dataSources/
+.idea/data_source_mapping.xml
+.idea/db-forest-config.xml
+.idea/sqldialects.xml
+.idea/shelf/
+.vscode/
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini

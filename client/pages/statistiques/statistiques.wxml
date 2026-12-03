@@ -8,7 +8,6 @@
   <view class="datas">
     <view class="toolbar">
       <image class="image1" mode="scaleToFill" style="padding-left: 15rpx;" src="/src/菱形.svg"></image>
-      <image class="image2" mode="scaleToFill" src="/src/分享按钮.svg"></image>
       <view class="{{showAnim ? 'toggleBtn toggleBtnAnime' : 'toggleBtn'}}" style="{{showpodcast ? 'background-color: #FF9800;' : 'background-color: #673AB7'}}" catch:tap="toogleShowFlag">
         <text wx:if="{{showpodcast}}">podcast</text>
         <text wx:else>radio</text>
@@ -16,14 +15,14 @@
     </view>
     <view catch:tap="handleJelly" data-no="1" class="{{ leftInFlag ? 'left-in' : ''}}">
       <view style="width: 45vw;" class="{{showJelly === '1' ? 'jelly databar' : 'databar' }}">
-        <text>签到天数</text>
-        <text>42天</text>
+        <text>一共签到</text>
+        <text>{{totalCheckIns}}天</text>
       </view>
     </view>
     <view catch:tap="handleJelly" data-no="2" class="{{ leftInFlag ? 'left-in' : ''}}">
       <view style="width: 55vw;" class="{{showJelly === '2' ? 'jelly databar' : 'databar' }}">
         <text>已连续签到</text>
-        <text>42天</text>
+        <text>{{consecutiveCheckIns}}天</text>
       </view>
     </view>
     <view catch:tap="handleJelly" data-no="3" class="{{ leftInFlag ? 'left-in' : ''}}">

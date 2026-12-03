@@ -8,7 +8,7 @@
   width: 100vw;
   height: 100vh;
   padding: 100rpx 7vw 100rpx 7vw;
-  gap: 70rpx;
+  gap: 30rpx;
 
   .user-info {
     width: 100%;
@@ -70,6 +70,7 @@
     padding: 30rpx;
     position: relative;
     overflow: hidden;
+    margin-top: 50rpx;
 
     .ifNotVIP {
       position: absolute;
@@ -81,15 +82,21 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      
+
       .watchAdBtn {
-        width: 150rpx;
-        height: 50rpx;
+        width: 280rpx;
+        height: 80rpx;
         border-radius: 75rpx;
-        background-color: #FFF3E0;
+        background: linear-gradient(140deg, black 0, #FFF3E0 50%, #FFF3E0 100%);
+        box-shadow: 0rpx 0rpx 10rpx 5rpx rgba(66, 66, 66, 0.4);
         display: flex;
         justify-content: space-between;
         align-items: center;
+
+        text {
+          font-size: 25rpx;
+          line-height: 25rpx;
+        }
 
         image {
           width: 50rpx;
@@ -139,11 +146,27 @@
 
   .otherPages {
     width: 100%;
-    height: 33vh;
+    height: 18vh;
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
+    justify-content: space-around;
     align-items: center;
+    margin-top: 30rpx;
+  }
+
+  .publicAccount {
+    width: 100%;
+    height: 24%;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    margin-top: 30rpx;
+
+    image {
+      width: 73%;
+      height: 90%;
+      margin-right: 25rpx;
+    }
   }
 }
 
@@ -166,17 +189,45 @@
 }
 
 @keyframes jelly {
-  0%   { transform: scale(1); }
-  30%  { transform: scale(1.05); }
-  50%  { transform: scale(0.95); }
-  70%  { transform: scale(1.05); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.05);
+  }
+
+  50% {
+    transform: scale(0.95);
+  }
+
+  70% {
+    transform: scale(1.05);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
 @keyframes jelly-vip {
-  0%   { transform: scale(1); }
-  30%  { transform: scale(1.03); }
-  50%  { transform: scale(0.97); }
-  70%  { transform: scale(1.03); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.03);
+  }
+
+  50% {
+    transform: scale(0.97);
+  }
+
+  70% {
+    transform: scale(1.03);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
