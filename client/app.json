@@ -1,14 +1,9 @@
 {
   "pages": [
     "pages/index/index",
-    "pages/home/home",
-    "pages/compte/compte",
-    "pages/spire/spire",
     "pages/radios/radios",
-    "pages/share-detail/index",
-    "pages/modifier-le-profil/modifier-le-profil",
-    "pages/statistiques/statistiques",
-    "pages/faq/faq"
+    "pages/compte/compte",
+    "pages/modifier-le-profil/modifier-le-profil"
   ],
   "window": {
     "navigationBarTextStyle": "white",

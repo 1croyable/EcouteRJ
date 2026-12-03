@@ -32,7 +32,7 @@ Page({
                   app.globalData.userInfo = Object.assign({}, res.userInfo, response.data.userInfo, { openid: response.data.openid, logs: response.data.logs, days });
                   console.log('成功获取用户信息：', app.globalData.userInfo)
                   wx.redirectTo({
-                    url: '../home/home',
+                    url: '../radios/radios',
                   })
                 } else {
                   wx.showToast({ title: "Login failed", icon: "error" });

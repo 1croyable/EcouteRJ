@@ -8,7 +8,7 @@ Page({
   data: {
     otherpages: [
       { index: 0, text: 'Modifier le profil 账户设置', path: '/pages/modifier-le-profil/modifier-le-profil' },
-      { index: 1, text: 'Statistiques 统计数据', path: '/pages/statistiques/statistiques' },
+      // { index: 1, text: 'Statistiques 统计数据', path: '/pages/statistiques/statistiques' },
     ],
     jellyActive: '0',
     userName: '',

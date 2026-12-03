@@ -10,11 +10,11 @@ var debug = require('debug')('server:server');
 var http = require('http');
 const { getConfig } = require('../config/configLoader')
 const fetchAllPodcasts = require('../utilities/dailyPodcastFetcher')
-const { startCollectors } = require('../utilities/live')
+// const { startCollectors } = require('../utilities/live')
 
 // await fetchAllPodcasts(); // 启动时拉取一次，便于调试
 
-startCollectors();
+// startCollectors();
 
 /**
  * Get port from environment and store in Express.

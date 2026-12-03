@@ -24,16 +24,16 @@ Component({
 
       let targetUrl = "";
       switch (index) {
-        case "0":
-          targetUrl = "/pages/home/home";
-          break;
-        case "1":
-          targetUrl = "/pages/radios/radios";
-          break;
-        // case "2":
+        // case "x":
+        //   targetUrl = "/pages/home/home";
+        //   break;
+        // case "x":
         //   targetUrl = "/pages/spire/spire";
         //   break;
-        case "2":
+        case "0":
+          targetUrl = "/pages/radios/radios";
+          break;
+        case "1":
           targetUrl = "/pages/compte/compte";
           break;
         default:

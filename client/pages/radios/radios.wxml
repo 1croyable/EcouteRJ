@@ -70,5 +70,5 @@
 </view>
 
 <view id="tabbar-container" class="{{ isPlaying ? 'hideTabbar' : ''}}">
-  <tabbar activate="1"></tabbar>
+  <tabbar activate="0"></tabbar>
 </view>

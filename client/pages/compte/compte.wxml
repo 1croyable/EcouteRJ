@@ -33,4 +33,4 @@
   </view>
 </view>
 
-<tabbar activate="3"></tabbar>
+<tabbar activate="1"></tabbar>
