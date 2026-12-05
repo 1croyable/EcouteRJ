@@ -84,6 +84,18 @@
           border-radius: 90rpx;
           position: relative;
 
+          &.card-enter-wait {
+            opacity: 0;
+          }
+
+          &.card-enter {
+            animation-name: card-slide-in;
+            animation-duration: 0.65s;
+            animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+            animation-fill-mode: backwards;
+            will-change: transform, opacity;
+          }
+
           &:first-child {
             margin-top: 7vh;
           }
@@ -498,6 +510,21 @@
   100% {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes card-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(180rpx) rotate(8deg);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateX(28rpx) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg);
   }
 }
 

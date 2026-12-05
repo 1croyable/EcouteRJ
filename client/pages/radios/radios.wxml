@@ -11,7 +11,7 @@
   <view class="main">
     <movable-area class="movable-area-class">
       <movable-view bindchange="handleMovableViewChange" class="movable-view-class" direction="vertical" inertia="true" style="{{'height: ' + (stations.length * 75 + 25) + 'vh;'}}" friction="4" y="{{moveY}}">
-        <view class="radio-card" wx:for="{{stations}}" wx:key="id" style="{{'box-shadow: 0 0 10px 5px '+item.shadow_color+'80; background-color: '+item.color+'C2;'}}">
+        <view class="radio-card {{pageMounted ? 'card-enter' : 'card-enter-wait'}}" wx:for="{{stations}}" wx:key="id" style="{{'box-shadow: 0 0 10px 5px '+item.shadow_color+'80; background-color: '+item.color+'C2; animation-delay: '+(index * 200)+'ms;'}}">
           <block wx:if="{{activeStation === item.station && isPlaying}}">
             <view class="card-ripple ripple-1" style="{{'border-color: ' + item.color + ';'}}"></view>
             <view class="card-ripple ripple-2" style="{{'border-color: ' + item.color + ';'}}"></view>

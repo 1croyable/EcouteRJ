@@ -25,6 +25,7 @@ Page({
       { id: 6, station: 'FIP', color: '#FF5722', shadow_color: '#C41C00' }
     ],
     moveY: '0px',
+    pageMounted: false,
     loading: false,
     isBuffering: false,
     activeStation: '',
@@ -599,6 +600,10 @@ Page({
     this._baseCtxTime = null;
     this._expectedStation = '';
     if (wx.setInnerAudioOption) wx.setInnerAudioOption({ obeyMuteSwitch: false });
+  },
+
+  onReady() {
+    this.setData({ pageMounted: true });
   },
 
   onShow() { wx.hideHomeButton(); },
