@@ -71,10 +71,32 @@ Page({
     app.globalData.last_listening_statistics_sec = sec;
   },
 
+  _destroyAudioCtx() {
+    this._clearAudioNodes();
+    if (this._audioCtx) {
+      const oldCtx = this._audioCtx;
+      this._audioCtx = null;
+      try { oldCtx.close(); } catch (_) { }
+    }
+  },
+
+  _createFreshAudioCtx() {
+    this._destroyAudioCtx();
+    if (typeof wx.createWebAudioContext !== 'function') return null;
+    const ctx = wx.createWebAudioContext();
+    this._audioCtx = ctx;
+    if (typeof ctx.resume === 'function') try { ctx.resume(); } catch (_) { }
+    return ctx;
+  },
+
   _ensureAudioCtx() {
     if (typeof wx.createWebAudioContext !== 'function') return null;
-    if (!this._audioCtx || this._audioCtx.state === 'closed') this._audioCtx = wx.createWebAudioContext();
-    if (this._audioCtx.state === 'suspended') try { this._audioCtx.resume(); } catch (_) { }
+    if (!this._audioCtx || this._audioCtx.state === 'closed') {
+      this._audioCtx = wx.createWebAudioContext();
+    }
+    if (!this._isPaused && typeof this._audioCtx.resume === 'function') {
+      try { this._audioCtx.resume(); } catch (_) { }
+    }
     return this._audioCtx;
   },
 
@@ -83,7 +105,11 @@ Page({
     this._pumpTimer = null;
     if (this._reqTask) { try { this._reqTask.abort(); } catch (_) { } this._reqTask = null; }
     this._fetching = false;
-    (this._sources || []).forEach((s) => { try { s.onended = null; s.stop(); s.disconnect(); } catch (_) { } });
+    (this._sources || []).forEach((s) => {
+      try { s.onended = null; } catch (_) { }
+      try { s.stop(); } catch (_) { }
+      try { s.disconnect(); } catch (_) { }
+    });
     this._sources = [];
   },
 
@@ -103,6 +129,113 @@ Page({
     }, 100);
   },
 
+  _fetchSegment(gen, isInitial) {
+    const ctx = this._ensureAudioCtx();
+    if (!ctx || !this.segmentBaseUrl) return Promise.reject(new Error('audio context unavailable'));
+
+    const url = isInitial
+      ? `${this.segmentBaseUrl}&offsetSec=${this.data.offsetSec}&durationSec=${SEGMENT_SEC}&ts=${Date.now()}`
+      : `${this.segmentBaseUrl}&afterFrameId=${this._frameCursor}&durationSec=${SEGMENT_SEC}`;
+
+    return new Promise((resolve, reject) => {
+      this._fetching = true;
+      const task = wx.request({
+        url,
+        method: 'GET',
+        responseType: 'arraybuffer',
+        timeout: 20000,
+        success: (res) => {
+          if (this._reqTask === task) this._reqTask = null;
+          if (gen !== this._gen) { this._fetching = false; return reject(new Error('stale')); }
+          if (res.statusCode !== 200 || !res.data || res.data.byteLength < 64) {
+            this._fetching = false;
+            return reject(new Error(`segment status ${res.statusCode}`));
+          }
+
+          const respStation = getHeader(res.header, 'x-live-station');
+          if (respStation && this._expectedStation && respStation.toUpperCase() !== this._expectedStation.toUpperCase()) {
+            this._fetching = false;
+            return reject(new Error('station mismatch'));
+          }
+
+          const lastFrameId = Number(getHeader(res.header, 'x-segment-last-frame-id') || 0);
+          const startSec = Number(getHeader(res.header, 'x-segment-start-sec') || 0);
+          const actualOffset = Number(getHeader(res.header, 'x-live-offset-sec') || this.data.offsetSec || MIN_DELAY_SEC);
+          const discontinuous = getHeader(res.header, 'x-segment-discontinuous') === '1';
+          const atCacheStart = getHeader(res.header, 'x-cache-at-start') === '1';
+
+          let settled = false;
+          const onDecoded = (buf) => {
+            if (settled) return;
+            settled = true;
+            this._fetching = false;
+            if (gen !== this._gen || !this._wantPlay) return reject(new Error('stale'));
+            if (!buf || buf.duration <= 0) return reject(new Error('empty buffer'));
+            resolve({ buffer: buf, lastFrameId, startSec, actualOffset, discontinuous, atCacheStart });
+          };
+          const onErr = (err) => {
+            if (settled) return;
+            settled = true;
+            this._fetching = false;
+            if (lastFrameId > 0 && gen === this._gen) this._frameCursor = lastFrameId;
+            reject(err || new Error('decode failed'));
+          };
+
+          try {
+            const ret = ctx.decodeAudioData(res.data, onDecoded, onErr);
+            if (ret && typeof ret.then === 'function') ret.then(onDecoded, onErr);
+          } catch (err) { onErr(err); }
+        },
+        fail: (err) => {
+          if (this._reqTask === task) this._reqTask = null;
+          this._fetching = false;
+          reject(err || new Error('request failed'));
+        }
+      });
+      this._reqTask = task;
+    });
+  },
+
+  _scheduleSegment(ctx, seg, isInitial) {
+    if (ctx.state === 'suspended' && !this._isPaused && typeof ctx.resume === 'function') {
+      try { ctx.resume(); } catch (_) { }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = seg.buffer;
+    src.connect(ctx.destination);
+
+    const now = ctx.currentTime;
+    let startAt = this._nextSched;
+    if (isInitial || startAt === 0 || startAt < now + 0.02) {
+      startAt = now + 0.04;
+      if (this._baseCtxTime === null || isInitial || seg.discontinuous) {
+        this._baseCtxTime = startAt;
+        this._reprojectSubtitles(seg.startSec);
+      }
+    }
+
+    src.start(startAt);
+    this._nextSched = startAt + seg.buffer.duration;
+    if (seg.lastFrameId > 0) this._frameCursor = seg.lastFrameId;
+    this._sources.push(src);
+    src.onended = () => {
+      const idx = this._sources.indexOf(src);
+      if (idx !== -1) this._sources.splice(idx, 1);
+      try { src.disconnect(); } catch (_) { }
+    };
+
+    const patch = {};
+    if (isInitial || seg.discontinuous) {
+      const clampedOffset = Math.max(MIN_DELAY_SEC, Math.round(seg.actualOffset));
+      patch.offsetSec = clampedOffset;
+      patch.rewindDisplaySec = Math.max(0, clampedOffset - MIN_DELAY_SEC);
+      patch.atCacheStart = seg.atCacheStart;
+    } else if (this.data.atCacheStart !== seg.atCacheStart) {
+      patch.atCacheStart = seg.atCacheStart;
+    }
+    return patch;
+  },
+
   _pumpNextSegment(gen) {
     if (gen !== this._gen || !this._wantPlay || this._isPaused || !this.segmentBaseUrl || this._fetching) return;
     const ctx = this._ensureAudioCtx();
@@ -113,108 +246,27 @@ Page({
       return;
     }
 
-    this._fetching = true;
     const isInitial = this._frameCursor === 0;
-    const url = isInitial
-      ? `${this.segmentBaseUrl}&offsetSec=${this.data.offsetSec}&durationSec=${SEGMENT_SEC}&ts=${Date.now()}`
-      : `${this.segmentBaseUrl}&afterFrameId=${this._frameCursor}&durationSec=${SEGMENT_SEC}`;
-
-    this._reqTask = wx.request({
-      url,
-      method: 'GET',
-      responseType: 'arraybuffer',
-      timeout: 20000,
-      success: (res) => {
-        this._reqTask = null;
-        if (gen !== this._gen) { this._fetching = false; return; }
-        if (res.statusCode !== 200 || !res.data || res.data.byteLength < 64) {
-          this._fetching = false;
-          this._pumpTimer = setTimeout(() => this._pumpNextSegment(gen), 800);
-          return;
-        }
-
-        const lastFrameId = Number(getHeader(res.header, 'x-segment-last-frame-id') || 0);
-        const segStartSec = Number(getHeader(res.header, 'x-segment-start-sec') || 0);
-        const actualOffset = Number(getHeader(res.header, 'x-live-offset-sec') || this.data.offsetSec || MIN_DELAY_SEC);
-        const discontinuous = getHeader(res.header, 'x-segment-discontinuous') === '1';
-        const atCacheStart = getHeader(res.header, 'x-cache-at-start') === '1';
-
-        let done = false;
-        const onDecoded = (buf) => {
-          if (done) return;
-          done = true;
-          this._fetching = false;
-          if (gen !== this._gen || !this._wantPlay || !buf || buf.duration <= 0) return;
-
-          if (ctx.state === 'suspended' && !this._isPaused) try { ctx.resume(); } catch (_) { }
-          const src = ctx.createBufferSource();
-          src.buffer = buf;
-          src.connect(ctx.destination);
-
-          const now = ctx.currentTime;
-          let startAt = this._nextSched;
-          if (startAt === 0 || startAt < now + 0.02) {
-            startAt = now + 0.04;
-            if (this._baseCtxTime === null || isInitial || discontinuous) {
-              this._baseCtxTime = startAt;
-              this._reprojectSubtitles(segStartSec);
-            }
-          }
-
-          src.start(startAt);
-          this._nextSched = startAt + buf.duration;
-          if (lastFrameId > 0) this._frameCursor = lastFrameId;
-          this._sources.push(src);
-          src.onended = () => {
-            const idx = this._sources.indexOf(src);
-            if (idx !== -1) this._sources.splice(idx, 1);
-            try { src.disconnect(); } catch (_) { }
-          };
-
-          const patch = {};
-          if (isInitial || discontinuous) {
-            const clampedOffset = Math.max(MIN_DELAY_SEC, Math.round(actualOffset));
-            patch.offsetSec = clampedOffset;
-            patch.rewindDisplaySec = Math.max(0, clampedOffset - MIN_DELAY_SEC);
-            patch.atCacheStart = atCacheStart;
-          } else if (this.data.atCacheStart !== atCacheStart) {
-            patch.atCacheStart = atCacheStart;
-          }
-          if (!this._isPaused && (!this.data.isPlaying || this.data.isBuffering || this.data.loading)) {
-            patch.isPlaying = true;
-            patch.isBuffering = false;
-            patch.loading = false;
-            this._startUiTicker();
-          }
-          if (Object.keys(patch).length) this.setData(patch);
-          this._syncSubtitles(this._getPlaySec());
-          this._pumpNextSegment(gen);
-        };
-
-        const onErr = (err) => {
-          if (done) return;
-          done = true;
-          console.error('[live] decodeAudioData 失败', err);
-          this._fetching = false;
-          if (lastFrameId > 0) this._frameCursor = lastFrameId;
-          this._pumpTimer = setTimeout(() => this._pumpNextSegment(gen), 400);
-        };
-
-        try {
-          const ret = ctx.decodeAudioData(res.data, onDecoded, onErr);
-          if (ret && typeof ret.then === 'function') ret.then(onDecoded, onErr);
-        } catch (err) { onErr(err); }
-      },
-      fail: () => {
-        this._reqTask = null;
-        this._fetching = false;
-        if (gen === this._gen) this._pumpTimer = setTimeout(() => this._pumpNextSegment(gen), 800);
+    this._fetchSegment(gen, isInitial).then((seg) => {
+      if (gen !== this._gen || !this._wantPlay || this._isPaused || this._audioCtx !== ctx) return;
+      const patch = this._scheduleSegment(ctx, seg, isInitial);
+      if (!this.data.isPlaying || this.data.isBuffering || this.data.loading) {
+        patch.isPlaying = true;
+        patch.isBuffering = false;
+        patch.loading = false;
+        this._startUiTicker();
       }
+      if (Object.keys(patch).length) this.setData(patch);
+      this._syncSubtitles(this._getPlaySec());
+      this._pumpNextSegment(gen);
+    }).catch((err) => {
+      if (gen !== this._gen || !this._wantPlay || this._isPaused) return;
+      if (err && err.message !== 'stale') console.error('[live] 分段拉取/解码重试', err);
+      this._pumpTimer = setTimeout(() => this._pumpNextSegment(gen), 700);
     });
   },
 
-  // 字幕时间轴与词级高亮
-  _resetSubtitles() {
+  _resetSubtitles(statusText = '字幕加载中...') {
     this._segments = [];
     this._segMap = {};
     this._lastSeq = 0;
@@ -224,7 +276,7 @@ Page({
     this._rPrev = '';
     this.setData({
       subtitleState: 'loading',
-      subtitleStatusText: '字幕加载中...',
+      subtitleStatusText: statusText,
       prevSubtitleText: '',
       currentSubtitleText: '',
       currentWords: [],
@@ -307,19 +359,28 @@ Page({
 
   _connectWs(wsUrl, token) {
     this._closeWs();
-    const sock = wx.connectSocket({ url: wsUrl });
-    this._ws = sock;
-    sock.onOpen(() => {
-      if (this._token !== token) { try { sock.close({}); } catch (_) { } }
-    });
-    sock.onMessage((res) => {
-      if (this._token !== token) return;
-      try {
-        const msg = JSON.parse(res.data);
-        if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
-        else if (msg.type === 'anchor') this._reprojectSubtitles(msg.playbackAnchorSec);
-        else if (msg.type === 'subtitle' && msg.segment) this._upsertSubtitles([msg.segment]);
-      } catch (_) { }
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
+      const timer = setTimeout(finish, 2500);
+
+      const sock = wx.connectSocket({ url: wsUrl });
+      this._ws = sock;
+      sock.onOpen(() => {
+        if (this._token !== token) { try { sock.close({ code: 1000 }); } catch (_) { } }
+        finish();
+      });
+      sock.onError(finish);
+      sock.onClose(finish);
+      sock.onMessage((res) => {
+        if (this._token !== token) return;
+        try {
+          const msg = JSON.parse(res.data);
+          if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
+          else if (msg.type === 'anchor') this._reprojectSubtitles(msg.playbackAnchorSec);
+          else if (msg.type === 'subtitle' && msg.segment) this._upsertSubtitles([msg.segment]);
+        } catch (_) { }
+      });
     });
   },
 
@@ -327,19 +388,32 @@ Page({
     if (this._ws) { try { this._ws.close({ code: 1000 }); } catch (_) { } this._ws = null; }
   },
 
+  _stopSession(sid) {
+    if (!sid) return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, 1500);
+      wx.request({
+        url: `${API_BASE}/live-stream/stop`,
+        method: 'POST',
+        data: { sid },
+        complete: () => { clearTimeout(timer); resolve(); }
+      });
+    });
+  },
+
   _seekToOffset(targetOffsetSec, instantReset = false) {
     if (!this.segmentBaseUrl || !this.sid) return;
     const clamped = Math.max(MIN_DELAY_SEC, Math.min(300, Math.round(targetOffsetSec)));
     const rewindDisplaySec = Math.max(0, clamped - MIN_DELAY_SEC);
 
+    this._isPaused = false;
+    this._wantPlay = true;
     this._ensureAudioCtx();
     this._clearAudioNodes();
     this._gen = (this._gen || 0) + 1;
     this._frameCursor = 0;
     this._nextSched = 0;
     this._baseCtxTime = null;
-    this._isPaused = false;
-    this._wantPlay = true;
 
     const patch = {
       offsetSec: clamped,
@@ -403,39 +477,42 @@ Page({
     this._isPaused = false;
     clearInterval(this._uiTimer);
     this._closeWs();
-    this._clearAudioNodes();
-    if (this._audioCtx) try { this._audioCtx.suspend(); } catch (_) { }
+    this._destroyAudioCtx();
 
     this._frameCursor = 0;
     this._nextSched = 0;
     this._baseCtxTime = null;
+    this._expectedStation = '';
     this._recordStats(0, true);
 
     const oldSid = this.sid;
     this.sid = this.segmentBaseUrl = null;
-    if (notify && oldSid) {
-      wx.request({ url: `${API_BASE}/live-stream/stop`, method: 'POST', data: { sid: oldSid } });
-    }
     this.setData({ isPlaying: false, isBuffering: false, elapsedText: '00:00' });
+    return (notify && oldSid) ? this._stopSession(oldSid) : Promise.resolve();
   },
 
   async handlePlay(e) {
     const station = e.currentTarget.dataset.station;
-    if (!station || this.data.loading) return;
+    if (!station || (this.data.loading && this.data.activeStation === station)) return;
 
-    this._teardown(true);
-    this._ensureAudioCtx();
+    const prevStop = this._teardown(true);
+    const ctx = this._createFreshAudioCtx();
     const token = ++this._token;
     const gen = ++this._gen;
 
-    this._resetSubtitles();
+    const stItem = this.data.stations.find((s) => s.station === station);
+    this._resetSubtitles('正在连接频道...');
     this._wantPlay = true;
     this._isPaused = false;
+    this._expectedStation = station;
     this.setData({
       loading: true,
       isBuffering: true,
+      isPlaying: false,
       activeStation: station,
       playingName: station,
+      color: stItem ? stItem.color : this.data.color,
+      elapsedText: '00:00',
       offsetSec: MIN_DELAY_SEC,
       rewindDisplaySec: 0,
       atCacheStart: false,
@@ -443,6 +520,9 @@ Page({
     });
 
     try {
+      await prevStop;
+      if (this._token !== token) return;
+
       const info = await new Promise((resolve, reject) => {
         wx.request({
           url: `${API_BASE}/live-stream/start`,
@@ -451,17 +531,40 @@ Page({
           fail: reject
         });
       });
-      if (this._token !== token) return;
+      if (this._token !== token) {
+        this._stopSession(info.sid);
+        return;
+      }
 
       this.sid = info.sid;
       this.segmentBaseUrl = info.segmentBaseUrl;
-      this.setData({ loading: false });
+      this._expectedStation = info.station || station;
 
+      const wsReady = this._connectWs(info.wsUrl, token);
+      const firstSeg = this._fetchSegment(gen, true);
+      const [seg] = await Promise.all([firstSeg, wsReady]);
+      if (this._token !== token || this._gen !== gen || !this._wantPlay || this._audioCtx !== ctx) return;
+
+      if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        try { await ctx.resume(); } catch (_) { }
+      }
+      if (this._token !== token || this._gen !== gen || !this._wantPlay) return;
+
+      const metaPatch = this._scheduleSegment(ctx, seg, true);
+      this.setData({
+        ...metaPatch,
+        loading: false,
+        isBuffering: false,
+        isPlaying: true,
+        elapsedText: '00:00',
+        subtitleStatusText: '字幕加载中...'
+      });
+      this._startUiTicker();
+      this._syncSubtitles(this._getPlaySec());
       this._pumpNextSegment(gen);
-      this._connectWs(info.wsUrl, token);
     } catch (err) {
-      console.error('[live] 启动失败', err);
       if (this._token !== token) return;
+      console.error('[live] 启动失败', err);
       wx.showToast({ title: '连接电台服务失败', icon: 'none' });
       this._teardown(true);
       this.setData({ activeStation: '', loading: false });
@@ -494,6 +597,7 @@ Page({
     this._segMap = {};
     this._frameCursor = this._nextSched = 0;
     this._baseCtxTime = null;
+    this._expectedStation = '';
     if (wx.setInnerAudioOption) wx.setInnerAudioOption({ obeyMuteSwitch: false });
   },
 
@@ -502,6 +606,5 @@ Page({
   onUnload() {
     clearTimeout(this.timer);
     this._teardown(true);
-    if (this._audioCtx) { try { this._audioCtx.close(); } catch (_) { } this._audioCtx = null; }
   }
 });

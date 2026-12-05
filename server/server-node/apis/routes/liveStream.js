@@ -64,6 +64,12 @@ router.get('/segment', async (req, res) => {
     const durationSec = Math.max(1, Math.min(6, Number(req.query.durationSec || 2) || 2));
 
     let session = sid ? hub.getSession(String(sid)) : null;
+    if (session && station) {
+        const reqCfg = resolveStation(String(station));
+        if (!reqCfg || reqCfg.station !== session.station) {
+            return res.status(409).json({ error: 'station mismatch' });
+        }
+    }
     if (!session) {
         session = station ? hub.createSession(String(station), MIN_DELAY_SEC) : null;
         if (!session) return res.status(station ? 404 : 400).json({ error: 'invalid station or sid' });
@@ -88,7 +94,8 @@ router.get('/segment', async (req, res) => {
             'Cache-Control': 'no-cache, no-store',
             'Access-Control-Allow-Origin': '*',
             'Cross-Origin-Resource-Policy': 'cross-origin',
-            'Access-Control-Expose-Headers': 'X-Segment-Start-Sec, X-Segment-End-Sec, X-Segment-Last-Frame-Id, X-Live-Offset-Sec, X-Live-Buffered-Sec, X-Segment-Discontinuous, X-Cache-At-Start',
+            'Access-Control-Expose-Headers': 'X-Live-Station, X-Segment-Start-Sec, X-Segment-End-Sec, X-Segment-Last-Frame-Id, X-Live-Offset-Sec, X-Live-Buffered-Sec, X-Segment-Discontinuous, X-Cache-At-Start',
+            'X-Live-Station': session.station,
             'X-Segment-Start-Sec': String(seg.startSec),
             'X-Segment-End-Sec': String(seg.endSec),
             'X-Segment-Last-Frame-Id': String(seg.lastFrameId),

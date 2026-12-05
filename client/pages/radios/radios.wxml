@@ -26,7 +26,7 @@
             class="controlor-container {{instantPanelReset ? 'no-transition' : ''}}"
             style="{{activeStation === item.station ? (rewindDisplaySec > 0 ? 'bottom: 16rpx; width: 95%; height: 486rpx; border-radius: 72rpx;' : 'bottom: 72rpx; width: 95%; height: 430rpx; border-radius: 72rpx;') : ''}}"
           >
-            <button wx:if="{{!loading && activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
+            <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
               <text>écouter</text>
             </button>
             <view wx:if="{{activeStation === item.station}}" class="controlors-wx-if">
@@ -81,7 +81,7 @@
               <view wx:else class="cadre">
                 <view class="subtitles">
                   <view class="subtitle-loading">
-                    <text class="loading-text">字幕加载中...</text>
+                    <text class="loading-text">{{subtitleStatusText}}</text>
                   </view>
                 </view>
                 <view class="progress"></view>
