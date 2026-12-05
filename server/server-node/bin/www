@@ -9,6 +9,7 @@ const cron = require("node-cron");
 var debug = require('debug')('server:server');
 var http = require('http');
 const { getConfig } = require('../config/configLoader')
+const { attachLiveStreamWebSocket } = require('../apis/routes/liveStream')
 const fetchAllPodcasts = require('../utilities/dailyPodcastFetcher')
 // const { startCollectors } = require('../utilities/live')
 
@@ -28,6 +29,7 @@ app.set('port', port);
  */
 
 var server = http.createServer(app);
+attachLiveStreamWebSocket(server);
 
 /**
  * Listen on provided port, on all network interfaces.

@@ -9,7 +9,7 @@
   border-top-right-radius: 25rpx;
   box-shadow: 0 1rpx 8px 6px #0000008a;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   grid-template-rows: 1fr;
 }
 .tabbar-container .tab-item {

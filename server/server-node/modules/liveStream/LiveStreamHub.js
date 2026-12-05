@@ -1,0 +1,366 @@
+const http = require('http');
+const https = require('https');
+const { randomUUID } = require('crypto');
+const { SocksProxyAgent } = require('socks-proxy-agent');
+const { getConfig } = require('../../config/configLoader');
+const { resolveStation } = require('./stations');
+const { Mp3FrameExtractor } = require('./mp3FrameSync');
+const { createSubtitleProvider, projectSegmentToPlayback } = require('./subtitleEngine');
+
+const MIN_DELAY_SEC = 3;
+const RING_BUFFER_MS = 300 * 1000;
+const SUBTITLE_KEEP_SEC = 360;
+const WS_CLOSED_GRACE_MS = 3000;
+const SESSION_IDLE_TTL_MS = 6000;
+const round3 = (n) => Math.round(n * 1000) / 1000;
+
+function getProxyAgent() {
+    if (String(process.env.LIVE_USE_PROXY || '').toLowerCase() !== 'true') return undefined;
+    try {
+        const url = process.env.SOCKS_URL || getConfig('public.SOCKS_URL');
+        return url ? new SocksProxyAgent(url) : undefined;
+    } catch (_) { return undefined; }
+}
+
+class StationChannel {
+    constructor(stationConfig, onEmpty) {
+        this.stationConfig = stationConfig;
+        this.onEmpty = onEmpty;
+        this.running = false;
+        this.upstreamConnected = false;
+        this.upstreamReq = null;
+        this.upstreamRes = null;
+        this.reconnectTimer = null;
+
+        this.extractor = new Mp3FrameExtractor();
+        this.frames = [];
+        this.nextFrameId = 1;
+        this.audioCursorMs = 0;
+        this.waiters = new Set();
+
+        this.segments = [];
+        this.sessions = new Set();
+        this.subtitleProvider = createSubtitleProvider(stationConfig, (seg) => this._onSubtitle(seg));
+    }
+
+    getBufferedMs() {
+        if (!this.frames.length) return 0;
+        const last = this.frames[this.frames.length - 1];
+        return (last.streamTimeMs + last.durationMs) - this.frames[0].streamTimeMs;
+    }
+
+    attachSession(session) {
+        this.sessions.add(session);
+        console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接 +1 (active=${this.sessions.size})`);
+        if (!this.running) this.start();
+    }
+
+    detachSession(session) {
+        if (!this.sessions.delete(session)) return;
+        console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接 -1 (active=${this.sessions.size})`);
+        if (this.sessions.size === 0) {
+            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接归零，立即停止拉流与字幕引擎`);
+            this.stop();
+            if (this.onEmpty) this.onEmpty(this.stationConfig.station);
+        }
+    }
+
+    start() {
+        if (this.running) return;
+        this.running = true;
+        this.audioCursorMs = 0;
+        this.extractor.reset();
+        try { this.subtitleProvider.start(); } catch (_) { }
+        this._connectUpstream(this.stationConfig.liveStream);
+    }
+
+    _connectUpstream(streamUrl) {
+        if (!this.running) return;
+        const client = streamUrl.startsWith('https:') ? https : http;
+        const opts = { headers: { 'Icy-MetaData': '0', 'User-Agent': 'EcouteRJ/2.2' }, agent: getProxyAgent() };
+
+        const req = client.get(streamUrl, opts, (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                res.resume();
+                return this._connectUpstream(new URL(res.headers.location, streamUrl).toString());
+            }
+            if (res.statusCode !== 200) {
+                res.resume();
+                return this._scheduleReconnect(3000);
+            }
+
+            this.upstreamConnected = true;
+            this.upstreamRes = res;
+            this.extractor.reset();
+
+            res.on('data', (chunk) => {
+                if (!this.running || !chunk.length) return;
+                const extracted = this.extractor.push(chunk);
+                for (const f of extracted) {
+                    this.frames.push({ id: this.nextFrameId++, streamTimeMs: this.audioCursorMs, durationMs: f.durationMs, buffer: f.buffer });
+                    this.audioCursorMs += f.durationMs;
+                }
+                const cutoff = this.audioCursorMs - RING_BUFFER_MS;
+                while (this.frames.length && this.frames[0].streamTimeMs < cutoff) this.frames.shift();
+
+                try { this.subtitleProvider.onAudioChunk(chunk, this.audioCursorMs); } catch (_) { }
+                if (extracted.length) this._wakeWaiters();
+            });
+
+            res.on('end', () => { this.upstreamConnected = false; this._scheduleReconnect(2000); });
+            res.on('error', () => { this.upstreamConnected = false; this._scheduleReconnect(3000); });
+        });
+
+        req.on('error', () => { this.upstreamConnected = false; this._scheduleReconnect(3000); });
+        this.upstreamReq = req;
+    }
+
+    _scheduleReconnect(ms) {
+        if (!this.running || this.reconnectTimer) return;
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            this._connectUpstream(this.stationConfig.liveStream);
+        }, ms);
+    }
+
+    _trySlice({ afterFrameId = 0, offsetMs = MIN_DELAY_SEC * 1000, durationMs = 2000 }) {
+        const bufferedMs = this.getBufferedMs();
+        const minDelayMs = MIN_DELAY_SEC * 1000;
+        if (!this.frames.length || bufferedMs < minDelayMs) return null;
+
+        let startIdx = -1;
+        let discontinuous = false;
+        let hitCacheStart = false;
+
+        if (afterFrameId > 0) {
+            startIdx = this.frames.findIndex((f) => f.id > afterFrameId);
+            if (startIdx === -1) return null;
+            if (this.frames[startIdx].id > afterFrameId + 1) discontinuous = true;
+        } else {
+            const maxOffsetMs = Math.max(minDelayMs, bufferedMs);
+            if (offsetMs >= maxOffsetMs) hitCacheStart = true;
+            const effectiveOffsetMs = Math.max(minDelayMs, Math.min(offsetMs, maxOffsetMs));
+            const targetMs = Math.max(this.frames[0].streamTimeMs, this.audioCursorMs - effectiveOffsetMs);
+            startIdx = this.frames.findIndex((f) => f.streamTimeMs >= targetMs);
+            if (startIdx === -1) startIdx = 0;
+        }
+
+        if (this.audioCursorMs - this.frames[startIdx].streamTimeMs < durationMs) return null;
+
+        const selected = [];
+        let accMs = 0;
+        for (let i = startIdx; i < this.frames.length && accMs < durationMs; i++) {
+            selected.push(this.frames[i]);
+            accMs += this.frames[i].durationMs;
+        }
+
+        const first = selected[0], last = selected[selected.length - 1];
+        if (startIdx === 0) hitCacheStart = true;
+
+        return {
+            buffer: Buffer.concat(selected.map((f) => f.buffer)),
+            lastFrameId: last.id,
+            startSec: round3(first.streamTimeMs / 1000),
+            endSec: round3((last.streamTimeMs + last.durationMs) / 1000),
+            durationSec: round3(accMs / 1000),
+            offsetSec: round3(Math.max(minDelayMs, this.audioCursorMs - first.streamTimeMs) / 1000),
+            bufferedSec: round3(bufferedMs / 1000),
+            discontinuous,
+            hitCacheStart
+        };
+    }
+
+    waitForSegment(options) {
+        const hit = this._trySlice(options);
+        if (hit) return Promise.resolve(hit);
+
+        return new Promise((resolve, reject) => {
+            const waiter = { options, resolve, reject, timer: null };
+            waiter.timer = setTimeout(() => {
+                this.waiters.delete(waiter);
+                reject(new Error('segment timeout'));
+            }, 15000);
+            this.waiters.add(waiter);
+        });
+    }
+
+    _wakeWaiters() {
+        for (const w of Array.from(this.waiters)) {
+            const seg = this._trySlice(w.options);
+            if (seg) {
+                clearTimeout(w.timer);
+                this.waiters.delete(w);
+                w.resolve(seg);
+            }
+        }
+    }
+
+    _onSubtitle(seg) {
+        this.segments.push(seg);
+        const minKeep = seg.streamEnd - SUBTITLE_KEEP_SEC;
+        while (this.segments.length && this.segments[0].streamEnd < minKeep) this.segments.shift();
+        for (const s of this.sessions) s.pushSubtitle(seg);
+    }
+
+    getSubtitlesFor(session, afterSeq = 0) {
+        const anchor = session.playbackAnchorSec || 0;
+        return this.segments
+            .filter((s) => s.seq > afterSeq && s.streamEnd >= Math.max(0, anchor - 5))
+            .map((s) => projectSegmentToPlayback(s, anchor));
+    }
+
+    stop() {
+        this.running = false;
+        this.upstreamConnected = false;
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        for (const w of this.waiters) { clearTimeout(w.timer); w.reject(new Error('channel stopped')); }
+        this.waiters.clear();
+        try { this.subtitleProvider.stop(); } catch (_) { }
+        try { this.upstreamRes && this.upstreamRes.destroy(); } catch (_) { }
+        try { this.upstreamReq && this.upstreamReq.destroy(); } catch (_) { }
+        this.upstreamReq = this.upstreamRes = null;
+        this.frames = [];
+    }
+}
+
+class LiveSession {
+    constructor(sid, channel, delayMs) {
+        this.sid = sid;
+        this.channel = channel;
+        this.station = channel.stationConfig.station;
+        this.model = channel.stationConfig.model;
+        this.delayMs = Math.max(MIN_DELAY_SEC * 1000, delayMs);
+        this.playbackAnchorSec = Math.max(0, round3((channel.audioCursorMs - this.delayMs) / 1000));
+        this.lastActivityAt = Date.now();
+        this.ws = null;
+        this.wsHadConnected = false;
+        this.wsClosedAt = null;
+        this.lastPushedSeq = 0;
+    }
+
+    touch() { this.lastActivityAt = Date.now(); }
+
+    isExpired(now) {
+        if (this.ws && this.ws.readyState === 1) return false;
+        if (this.wsHadConnected && this.wsClosedAt) {
+            return (now - this.wsClosedAt) >= WS_CLOSED_GRACE_MS && (now - this.lastActivityAt) >= WS_CLOSED_GRACE_MS;
+        }
+        return (now - this.lastActivityAt) >= SESSION_IDLE_TTL_MS;
+    }
+
+    send(payload) {
+        if (this.ws && this.ws.readyState === 1) {
+            try { this.ws.send(JSON.stringify(payload)); } catch (_) { }
+        }
+    }
+
+    attachWs(ws) {
+        if (this.ws && this.ws !== ws) try { this.ws.close(1000, 'replaced'); } catch (_) { }
+        this.ws = ws;
+        this.wsHadConnected = true;
+        this.wsClosedAt = null;
+        this.lastPushedSeq = 0;
+        this.touch();
+        this.send({ type: 'status', status: this.channel.segments.length ? 'ready' : 'loading', message: '字幕加载中...' });
+        this._replaySubtitles();
+    }
+
+    detachWs(ws) {
+        if (this.ws === ws) { this.ws = null; this.wsClosedAt = Date.now(); }
+    }
+
+    updateAnchor(anchorSec, offsetSec, bufferedSec) {
+        this.playbackAnchorSec = anchorSec;
+        this.lastPushedSeq = 0;
+        this.send({ type: 'anchor', playbackAnchorSec: anchorSec, offsetSec, bufferedSec });
+        this._replaySubtitles();
+    }
+
+    _replaySubtitles() {
+        for (const seg of this.channel.getSubtitlesFor(this, this.lastPushedSeq)) {
+            this.send({ type: 'subtitle', segment: seg });
+            this.lastPushedSeq = seg.seq;
+        }
+    }
+
+    pushSubtitle(seg) {
+        if (!this.ws || this.ws.readyState !== 1 || seg.seq <= this.lastPushedSeq) return;
+        if (seg.streamEnd < Math.max(0, this.playbackAnchorSec - 5)) return;
+        this.send({ type: 'subtitle', segment: projectSegmentToPlayback(seg, this.playbackAnchorSec) });
+        this.lastPushedSeq = seg.seq;
+    }
+
+    destroy() {
+        if (this.ws) { try { this.ws.close(1000, 'closed'); } catch (_) { } this.ws = null; }
+        this.channel.detachSession(this);
+    }
+}
+
+class LiveStreamHub {
+    constructor() {
+        this.channels = new Map();
+        this.sessions = new Map();
+        this._reaper = setInterval(() => this._reap(), 1500);
+        if (this._reaper.unref) this._reaper.unref();
+    }
+
+    _reap() {
+        const now = Date.now();
+        for (const [sid, s] of Array.from(this.sessions.entries())) {
+            if (s.isExpired(now)) {
+                console.log(`[LiveStreamHub] 自动回收断连会话 ${sid} (${s.station})`);
+                this.removeSession(sid);
+            }
+        }
+    }
+
+    createSession(stationInput, delaySec = MIN_DELAY_SEC) {
+        const cfg = resolveStation(stationInput);
+        if (!cfg) return null;
+        let ch = this.channels.get(cfg.station);
+        if (!ch) {
+            ch = new StationChannel(cfg, (code) => this.channels.delete(code));
+            this.channels.set(cfg.station, ch);
+        }
+        const session = new LiveSession(randomUUID(), ch, Math.max(MIN_DELAY_SEC, delaySec) * 1000);
+        this.sessions.set(session.sid, session);
+        ch.attachSession(session);
+        return session;
+    }
+
+    getSession(sid) { return this.sessions.get(sid) || null; }
+
+    removeSession(sid) {
+        const s = this.sessions.get(sid);
+        if (!s) return false;
+        this.sessions.delete(sid);
+        s.destroy();
+        return true;
+    }
+
+    getStats() {
+        const out = {};
+        for (const [code, ch] of this.channels.entries()) {
+            out[code] = {
+                running: ch.running,
+                upstreamConnected: ch.upstreamConnected,
+                bufferedSec: round3(ch.getBufferedMs() / 1000),
+                activeConnections: ch.sessions.size,
+                segmentsCount: ch.segments.length,
+                model: ch.stationConfig.model
+            };
+        }
+        return out;
+    }
+
+    shutdownAll() {
+        for (const sid of Array.from(this.sessions.keys())) this.removeSession(sid);
+        for (const ch of this.channels.values()) ch.stop();
+        this.channels.clear();
+    }
+}
+
+module.exports = new LiveStreamHub();
+module.exports.MIN_DELAY_SEC = MIN_DELAY_SEC;
+module.exports.MAX_BUFFER_SEC = RING_BUFFER_MS / 1000;

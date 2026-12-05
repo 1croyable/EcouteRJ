@@ -21,6 +21,9 @@ Component({
   methods: {
     onTabSelect(e) {
       const index = e.currentTarget.dataset.index;
+      if (Number(index) === Number(this.properties.activate)) {
+        return;
+      }
 
       let targetUrl = "";
       switch (index) {

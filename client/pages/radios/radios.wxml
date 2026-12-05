@@ -12,54 +12,82 @@
     <movable-area class="movable-area-class">
       <movable-view bindchange="handleMovableViewChange" class="movable-view-class" direction="vertical" inertia="true" style="{{'height: ' + (stations.length * 75 + 25) + 'vh;'}}" friction="4" y="{{moveY}}">
         <view class="radio-card" wx:for="{{stations}}" wx:key="id" style="{{'box-shadow: 0 0 10px 5px '+item.shadow_color+'80; background-color: '+item.color+'C2;'}}">
+          <block wx:if="{{activeStation === item.station && isPlaying}}">
+            <view class="card-ripple ripple-1" style="{{'border-color: ' + item.color + ';'}}"></view>
+            <view class="card-ripple ripple-2" style="{{'border-color: ' + item.color + ';'}}"></view>
+          </block>
+
           <view class="shadow-border"></view>
-          <view class="poster-container" style="{{activeStation === item.station ? 'top: 8%;' : ''}}">
+          <view class="poster-container" style="{{activeStation === item.station ? 'top: 6%;' : ''}}">
             <image mode="scaleToFill" class="poster" src="{{'/src/posters/' + item.station + '.png'}}"></image>
           </view>
-          <view style="{{activeStation === item.station ? 'bottom: 20rpx; width: 95%; height: 400rpx; border-radius: 90rpx' : ''}}" class="controlor-container">
+
+          <view
+            class="controlor-container {{instantPanelReset ? 'no-transition' : ''}}"
+            style="{{activeStation === item.station ? (rewindDisplaySec > 0 ? 'bottom: 16rpx; width: 95%; height: 486rpx; border-radius: 72rpx;' : 'bottom: 72rpx; width: 95%; height: 430rpx; border-radius: 72rpx;') : ''}}"
+          >
             <button wx:if="{{!loading && activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
               <text>écouter</text>
             </button>
             <view wx:if="{{activeStation === item.station}}" class="controlors-wx-if">
               <view class="controlors" wx:if="{{!loading}}">
+                <view class="live-header">
+                  <view class="live-badge {{isPlaying ? 'is-live' : ''}}">
+                    <view class="live-dot"></view>
+                    <text wx:if="{{isBuffering}}">连接中...</text>
+                    <text wx:elif="{{isPlaying && rewindDisplaySec <= 0}}">DIRECT</text>
+                    <text wx:elif="{{isPlaying}}">-{{rewindDisplaySec}}s</text>
+                    <text wx:else>EN PAUSE</text>
+                  </view>
+                  <view class="header-right">
+                    <text class="live-elapsed">{{elapsedText}}</text>
+                    <view class="stop-mini" catch:tap="handleStop">✕</view>
+                  </view>
+                </view>
+
                 <view class="subtitles">
-                  <text>旧</text>
-                  <text>新</text>
+                  <view class="subtitle-loading" wx:if="{{subtitleState !== 'ready'}}">
+                    <text class="loading-text">{{subtitleStatusText}}</text>
+                  </view>
+                  <block wx:else>
+                    <view class="subtitle-prev" wx:if="{{prevSubtitleText}}">{{prevSubtitleText}}</view>
+                    <view class="subtitle-current">
+                      <block wx:if="{{currentWords.length > 0}}">
+                        <text wx:for="{{currentWords}}" wx:key="index" wx:for-item="w" wx:for-index="wIdx" class="subtitle-word {{wIdx === activeWordIndex ? 'word-active' : (wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')}}">{{w.word}} </text>
+                      </block>
+                      <text wx:else class="subtitle-line-active">{{currentSubtitleText}}</text>
+                    </view>
+                  </block>
                 </view>
-                <view class="progress">
-                  <view class="played" style="{{ usePositionProgress ?  ('width: ' + positionProgress + '%;') : ('width: ' + playedTime / progressTotalDuration * 100 + '%;')}}"></view>
-                  <view class="ball" catch:touchstart="handleTouchStart" catch:touchmove="handleTouchMove" catch:touchend="handleTouchEnd" catch:touchcancel="handleTouchEnd" style="{{ usePositionProgress ? ('left: ' + positionProgress + '%;') : ('left: ' + playedTime / progressTotalDuration * 100 + '%;')}}"></view>
-                </view>
-                <view class="time">{{formattedTime}}</view>
-                <view class="btns">
-                  <view class="dernier5" catch:tap="handleDernier5">
+
+                <view class="live-controls">
+                  <view class="seek-btn {{atCacheStart ? 'disabled' : ''}}" catch:tap="handleDernier5">
                     <image src="/src/后退5秒.svg" mode="scaleToFill" />
                   </view>
                   <view class="player" catch:tap="togglePlay">
                     <image src="/src/播放 (1).svg" mode="scaleToFill" wx:if="{{!isPlaying}}" />
-                    <image src="/src/暂停.svg" mode="scaleToFill" wx:else/>
+                    <image src="/src/暂停.svg" mode="scaleToFill" wx:else />
                   </view>
-                  <view class="avant5" catch:tap="handleAvant5">
+                  <view class="seek-btn {{rewindDisplaySec <= 0 ? 'disabled' : ''}}" catch:tap="handleAvant5">
                     <image src="/src/前进5秒.svg" mode="scaleToFill" />
                   </view>
                 </view>
-                <view class="retour" style="{{!formattedTime ? 'visibility: hidden;' : ''}}" catch:tap="retour">
-                    retour au direct
+
+                <view class="retour-row" wx:if="{{rewindDisplaySec > 0}}">
+                  <view class="retour-btn" catch:tap="retour">retour au direct</view>
                 </view>
               </view>
+
               <view wx:else class="cadre">
                 <view class="subtitles">
-                  <text></text>
-                  <text></text>
+                  <view class="subtitle-loading">
+                    <text class="loading-text">字幕加载中...</text>
+                  </view>
                 </view>
                 <view class="progress"></view>
-                <view class="time">- --:--</view>
                 <view class="btns">
-                  <view class="dernier5"> </view>
-                  <view class="player"> </view>
-                  <view class="avant5"> </view>
+                  <view class="player"></view>
                 </view>
-                <view></view>
               </view>
             </view>
           </view>

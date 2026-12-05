@@ -9,7 +9,7 @@
 
   <view class="tab-item" bindtap="onTabSelect" data-index="0">
     <image class="tab-icon" src="{{activate === 0 ? '/src/icon_电台-activate.svg' : '/src/icon_电台.svg'}}"></image>
-    <text class="tab-text" style="color: {{activate === 0 ? '#FFCC80' : ''}}">直播</text>
+    <text class="tab-text" style="color: {{activate === 0 ? '#FFCC80' : ''}}">电台</text>
   </view>
 
   <!-- 

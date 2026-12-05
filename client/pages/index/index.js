@@ -1,10 +1,20 @@
 const app = getApp();
 
 Page({
-  data: {},
+  data: {
+    isLoggingIn: false
+  },
 
   handleLogin() {
-    let that = this;
+    if (this.data.isLoggingIn || this._loginLock) return;
+    this._loginLock = true;
+    this.setData({ isLoggingIn: true });
+
+    const unlock = () => {
+      this._loginLock = false;
+      this.setData({ isLoggingIn: false });
+    };
+
     wx.getUserProfile({
       desc: "登录，以便咪能记住你",
       success: (res) => {
@@ -23,7 +33,7 @@ Page({
                 avatar_url: res.userInfo.avatarUrl
               },
               success: (response) => {
-                if (response.data.status === "success") {
+                if (response.data && response.data.status === "success") {
                   wx.showToast({ title: "Login successful", icon: "success" });
                   const created_at = new Date(response.data.userInfo.created_at).getTime();
                   const now = Date.now();
@@ -36,19 +46,27 @@ Page({
                   })
                 } else {
                   wx.showToast({ title: "Login failed", icon: "error" });
+                  unlock();
                 }
               },
               fail: (err) => {
                 console.error("Login failed:", err);
                 wx.showToast({ title: "Server error", icon: "error" });
+                unlock();
               }
             });
+          },
+          fail: (err) => {
+            console.error("wx.login failed:", err);
+            wx.showToast({ title: "Login failed", icon: "error" });
+            unlock();
           }
         });
       },
       fail: (err) => {
         console.error("User denied login:", err);
         wx.showToast({ title: "Login canceled", icon: "none" });
+        unlock();
       }
     });
   },

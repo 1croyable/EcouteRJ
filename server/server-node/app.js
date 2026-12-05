@@ -12,13 +12,15 @@ require('dotenv').config();
 const healthCheckRouter = require('./apis/core/health-check');
 const userRouter = require('./apis/routes/user');
 const poadcastRouter = require('./apis/routes/poadcast');
-const liveRouter = require('./apis/routes/live');
+const { router: liveStreamRouter } = require('./apis/routes/liveStream');
 
 const app = express();
 
 app.use(morgan('combined', { stream: logger.stream }));
 
-app.use(helmet());
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 
 app.use(cors({
     origin: '*',
@@ -35,7 +37,7 @@ app.use(cookieParser());
 app.use('/', healthCheckRouter);
 app.use('/user', userRouter);
 app.use('/poadcast', poadcastRouter);
-app.use('/live', liveRouter);
+app.use('/live-stream', liveStreamRouter);
 
 app.use('/avatar', express.static(path.join(__dirname, 'public', 'avatar'), {
   setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache')

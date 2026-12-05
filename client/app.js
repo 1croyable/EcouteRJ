@@ -27,7 +27,6 @@ App({
     saving: false, // 表示当前是否正在保存，如果有就放弃现在的保存过程
     shareIntent: {},
     togglePlayBoardUp: false,
-    sessionLogs: [], // { station, segment_start, segment_end, position}
     listening_statistics: {},
     last_listening_statistics_sec: undefined,
   },

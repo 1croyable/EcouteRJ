@@ -9,8 +9,7 @@
 </view>
 <!-- logo -->
 <app-logo id="logo"></app-logo>
-<text id="text-poadcast">Podcast</text>
 <!-- log in -->
-<button id="log-in" bindtap="handleLogin">
+<button id="log-in" bindtap="handleLogin" disabled="{{isLoggingIn}}" style="{{isLoggingIn ? 'opacity: 0.65;' : ''}}">
   <text>Log In</text>
 </button>
