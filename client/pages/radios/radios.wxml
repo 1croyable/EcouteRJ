@@ -52,8 +52,8 @@
                   <block wx:else>
                     <view class="subtitle-prev" wx:if="{{prevSubtitleText}}">{{prevSubtitleText}}</view>
                     <view class="subtitle-current">
-                      <block wx:if="{{currentWords.length > 0}}">
-                        <text wx:for="{{currentWords}}" wx:key="index" wx:for-item="w" wx:for-index="wIdx" class="subtitle-word {{wIdx === activeWordIndex ? 'word-active' : (wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')}}">{{w.word}} </text>
+                      <block wx:if="{{currentTokens.length > 0}}">
+                        <block wx:for="{{currentTokens}}" wx:key="index" wx:for-item="group" wx:for-index="gIdx"><text class="subtitle-token {{gIdx === selectedTokenIdx ? 'token-selected' : ''}} {{group.length > 1 ? 'token-phrase' : ''}}" catch:tap="handleTokenTap" data-gidx="{{gIdx}}"><text wx:for="{{group}}" wx:key="wIdx" wx:for-item="w" wx:for-index="iIdx" class="subtitle-word {{w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')}}">{{w.word}}{{iIdx < group.length - 1 ? ' ' : ''}}</text></text><text> </text></block>
                       </block>
                       <text wx:else class="subtitle-line-active">{{currentSubtitleText}}</text>
                     </view>
@@ -100,3 +100,40 @@
 <view id="tabbar-container" class="{{ isPlaying ? 'hideTabbar' : ''}}">
   <tabbar activate="0"></tabbar>
 </view>
+
+<page-container
+  show="{{dictVisible}}"
+  position="bottom"
+  round="{{true}}"
+  overlay="{{true}}"
+  close-on-slide-down="{{true}}"
+  duration="{{280}}"
+  overlay-style="background-color: rgba(0, 0, 0, 0.36);"
+  custom-style="background-color: transparent;"
+  bind:clickoverlay="handleCloseDict"
+  bind:afterleave="handleDictAfterLeave"
+>
+  <view class="dict-sheet">
+    <view class="dict-handle"></view>
+    <view class="dict-header">
+      <view class="dict-title-row">
+        <text class="dict-word">{{dictWord}}</text>
+        <text class="dict-tag" wx:if="{{dictIsPhrase}}">词组</text>
+      </view>
+      <view class="dict-close" catch:tap="handleCloseDict">✕</view>
+    </view>
+    <view class="dict-lookup-sub" wx:if="{{dictLookup && dictLookup !== dictWord}}">
+      <text>检索词条：{{dictLookup}}</text>
+    </view>
+    <view class="dict-context" wx:if="{{dictContext}}">
+      <text class="dict-context-label">原句语境</text>
+      <text class="dict-context-text">{{dictContext}}</text>
+    </view>
+    <view class="dict-body">
+      <view class="dict-placeholder">
+        <text class="dict-placeholder-title">词典释义区（待接入词典 API）</text>
+        <text class="dict-placeholder-desc">点击空白处或向下滑动即可关闭并继续收听</text>
+      </view>
+    </view>
+  </view>
+</page-container>

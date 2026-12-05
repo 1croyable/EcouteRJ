@@ -5,6 +5,23 @@ const API_BASE = 'http://127.0.0.1:3000';
 const MIN_DELAY_SEC = 3;
 const SEGMENT_SEC = 2;
 
+const LEXICAL_ELISIONS = new Set([
+  "aujourd'hui", "d'accord", "d'abord", "d'ailleurs",
+  "quelqu'un", "quelqu'une", "presqu'île", "entr'aide"
+]);
+
+const cleanSurface = (text) => String(text || '')
+  .trim()
+  .replace(/^[.,!?;:«»()"""'']+|[.,!?;:«»()"""'']+$/g, '');
+
+const buildLookupTerm = (surface, isPhrase) => {
+  const normalized = surface.replace(/[’‘]/g, "'");
+  if (isPhrase) return normalized;
+  const lower = normalized.toLowerCase();
+  if (LEXICAL_ELISIONS.has(lower)) return normalized;
+  return normalized.replace(/^(?:l|d|s|n|c|j|m|t|qu)'/i, '');
+};
+
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const getHeader = (headers, key) => {
   if (!headers) return undefined;
@@ -41,7 +58,15 @@ Page({
     prevSubtitleText: '',
     currentSubtitleText: '',
     currentWords: [],
-    activeWordIndex: -1
+    currentTokens: [],
+    activeWordIndex: -1,
+    selectedTokenIdx: -1,
+
+    dictVisible: false,
+    dictWord: '',
+    dictLookup: '',
+    dictIsPhrase: false,
+    dictContext: ''
   },
 
   formatDuration(sec) {
@@ -226,7 +251,8 @@ Page({
     };
 
     const patch = {};
-    if (isInitial || seg.discontinuous) {
+    if (isInitial || seg.discontinuous || this._syncOffsetOnNextSeg) {
+      this._syncOffsetOnNextSeg = false;
       const clampedOffset = Math.max(MIN_DELAY_SEC, Math.round(seg.actualOffset));
       patch.offsetSec = clampedOffset;
       patch.rewindDisplaySec = Math.max(0, clampedOffset - MIN_DELAY_SEC);
@@ -281,23 +307,25 @@ Page({
       prevSubtitleText: '',
       currentSubtitleText: '',
       currentWords: [],
-      activeWordIndex: -1
+      currentTokens: [],
+      activeWordIndex: -1,
+      selectedTokenIdx: -1
     });
   },
 
   _reprojectSubtitles(anchorSec) {
     this._anchorSec = Number(anchorSec || 0);
+    const shiftWord = (w) => ({
+      ...w,
+      start: round3(w.streamStart - this._anchorSec),
+      end: round3(w.streamEnd - this._anchorSec)
+    });
     for (const seg of this._segments) {
       if (typeof seg.streamStart !== 'number') continue;
       seg.start = round3(seg.streamStart - this._anchorSec);
       seg.end = round3(seg.streamEnd - this._anchorSec);
-      if (Array.isArray(seg.words)) {
-        seg.words = seg.words.map((w) => ({
-          ...w,
-          start: round3(w.streamStart - this._anchorSec),
-          end: round3(w.streamEnd - this._anchorSec)
-        }));
-      }
+      if (Array.isArray(seg.words)) seg.words = seg.words.map(shiftWord);
+      if (Array.isArray(seg.tokens)) seg.tokens = seg.tokens.map((g) => g.map(shiftWord));
     }
     this._segments.sort((a, b) => a.start - b.start);
     this._syncSubtitles(this._getPlaySec());
@@ -352,10 +380,70 @@ Page({
     if (!segChg && this._rWordIdx === wIdx && this._rPrev === prevText) return;
 
     const patch = { activeWordIndex: wIdx };
-    if (segChg) { patch.subtitleState = 'ready'; patch.currentSubtitleText = cur.text; patch.currentWords = words; this._rSegId = cur.id; }
+    if (segChg) {
+      const tokens = (Array.isArray(cur.tokens) && cur.tokens.length)
+        ? cur.tokens
+        : words.map((w, i) => [{ ...w, wIdx: i }]);
+      patch.subtitleState = 'ready';
+      patch.currentSubtitleText = cur.text;
+      patch.currentWords = words;
+      patch.currentTokens = tokens;
+      patch.selectedTokenIdx = -1;
+      this._rSegId = cur.id;
+    }
     if (segChg || this._rPrev !== prevText) { patch.prevSubtitleText = prevText; this._rPrev = prevText; }
     this._rWordIdx = wIdx;
     this.setData(patch);
+  },
+
+  handleTokenTap(e) {
+    const gIdx = Number(e.currentTarget.dataset.gidx);
+    const group = (this.data.currentTokens || [])[gIdx];
+    if (!Array.isArray(group) || !group.length) return;
+
+    const surface = cleanSurface(group.map((w) => w.word).join(' '));
+    if (!surface) return;
+    const isPhrase = group.length > 1;
+    const lookup = buildLookupTerm(surface, isPhrase);
+
+    if (!this.data.dictVisible) {
+      this._resumeAfterDict = Boolean(this.data.isPlaying);
+    }
+    if (this.data.isPlaying) {
+      this._isPaused = true;
+      this._wantPlay = false;
+      clearInterval(this._uiTimer);
+      if (this._audioCtx) try { this._audioCtx.suspend(); } catch (_) { }
+    }
+
+    this.setData({
+      isPlaying: false,
+      dictVisible: true,
+      selectedTokenIdx: gIdx,
+      dictWord: surface,
+      dictLookup: lookup,
+      dictIsPhrase: isPhrase,
+      dictContext: this.data.currentSubtitleText || ''
+    });
+  },
+
+  handleCloseDict() {
+    if (this.data.dictVisible) this.setData({ dictVisible: false });
+  },
+
+  handleDictAfterLeave() {
+    const shouldResume = this._resumeAfterDict && Boolean(this.sid);
+    this._resumeAfterDict = false;
+    this.setData({ dictVisible: false, selectedTokenIdx: -1 });
+    if (shouldResume) {
+      this._isPaused = false;
+      this._wantPlay = true;
+      this._syncOffsetOnNextSeg = true;
+      this._ensureAudioCtx();
+      this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
+      if (this._sources.length > 0) this._startUiTicker();
+      this._pumpNextSegment(this._gen);
+    }
   },
 
   _connectWs(wsUrl, token) {
@@ -458,6 +546,7 @@ Page({
     } else {
       this._isPaused = false;
       this._wantPlay = true;
+      this._syncOffsetOnNextSeg = true;
       this._ensureAudioCtx();
       this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
       if (this._sources.length > 0) this._startUiTicker();
@@ -476,6 +565,8 @@ Page({
     this._gen = (this._gen || 0) + 1;
     this._wantPlay = false;
     this._isPaused = false;
+    this._resumeAfterDict = false;
+    this._syncOffsetOnNextSeg = false;
     clearInterval(this._uiTimer);
     this._closeWs();
     this._destroyAudioCtx();
@@ -488,7 +579,7 @@ Page({
 
     const oldSid = this.sid;
     this.sid = this.segmentBaseUrl = null;
-    this.setData({ isPlaying: false, isBuffering: false, elapsedText: '00:00' });
+    this.setData({ isPlaying: false, isBuffering: false, elapsedText: '00:00', dictVisible: false, selectedTokenIdx: -1 });
     return (notify && oldSid) ? this._stopSession(oldSid) : Promise.resolve();
   },
 

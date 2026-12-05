@@ -82,8 +82,7 @@
 .radio-container .main .movable-area-class .movable-view-class .radio-card.card-enter {
   animation-name: card-slide-in;
   animation-duration: 0.65s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  animation-fill-mode: backwards;
+  animation-fill-mode: both;
   will-change: transform, opacity;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card:first-child {
@@ -276,6 +275,18 @@
   color: #FFFFFF;
   word-wrap: break-word;
 }
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .subtitle-token {
+  display: inline;
+  padding: 2rpx 4rpx;
+  border-radius: 8rpx;
+  transition: background-color 0.15s ease;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .token-phrase {
+  border-bottom: 1rpx dotted rgba(255, 255, 255, 0.32);
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .token-selected {
+  background-color: rgba(255, 152, 0, 0.28);
+}
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .subtitle-word {
   display: inline;
   transition: color 0.12s ease;
@@ -416,6 +427,112 @@
 .hideTabbar {
   transform: translateY(100%);
 }
+.dict-sheet {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 22rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+  border-radius: 44rpx 44rpx 0 0;
+  background-color: rgba(24, 24, 28, 0.74);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-top: 1rpx solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 -12rpx 40rpx rgba(0, 0, 0, 0.38);
+  color: #FFFFFF;
+}
+.dict-sheet .dict-handle {
+  width: 76rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background-color: rgba(255, 255, 255, 0.32);
+  margin: 0 auto 28rpx;
+}
+.dict-sheet .dict-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20rpx;
+}
+.dict-sheet .dict-header .dict-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  flex: 1;
+}
+.dict-sheet .dict-header .dict-title-row .dict-word {
+  font-size: 44rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+  line-height: 54rpx;
+}
+.dict-sheet .dict-header .dict-title-row .dict-tag {
+  font-size: 20rpx;
+  line-height: 32rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 16rpx;
+  color: #FFCC80;
+  background-color: rgba(239, 108, 0, 0.26);
+  border: 1rpx solid rgba(255, 152, 0, 0.45);
+}
+.dict-sheet .dict-header .dict-close {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #E0E0E0;
+  font-size: 28rpx;
+  line-height: 56rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+.dict-sheet .dict-lookup-sub {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #FFB74D;
+}
+.dict-sheet .dict-context {
+  margin-top: 26rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 22rpx;
+  background-color: rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.dict-sheet .dict-context .dict-context-label {
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.56);
+}
+.dict-sheet .dict-context .dict-context-text {
+  font-size: 26rpx;
+  line-height: 38rpx;
+  color: rgba(255, 255, 255, 0.9);
+}
+.dict-sheet .dict-body {
+  margin-top: 26rpx;
+  min-height: 180rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dict-sheet .dict-body .dict-placeholder {
+  width: 100%;
+  padding: 36rpx 24rpx;
+  border-radius: 24rpx;
+  border: 1rpx dashed rgba(255, 255, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+}
+.dict-sheet .dict-body .dict-placeholder .dict-placeholder-title {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.82);
+}
+.dict-sheet .dict-body .dict-placeholder .dict-placeholder-desc {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.48);
+}
 @keyframes cadre-appear {
   0% {
     opacity: 0;
@@ -449,14 +566,17 @@
 @keyframes card-slide-in {
   0% {
     opacity: 0;
-    transform: translateX(180rpx) rotate(8deg);
+    transform: translate3d(200rpx, 0, 0) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.333, 0.444, 0.667, 0.778);
   }
   50% {
-    transform: translateX(28rpx) rotate(0deg);
+    opacity: 0.75;
+    transform: translate3d(50rpx, 0, 0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.333, 0.667, 0.667, 1);
   }
   100% {
     opacity: 1;
-    transform: translateX(0) rotate(0deg);
+    transform: translate3d(0, 0, 0) rotate(0deg);
   }
 }
 @font-face {

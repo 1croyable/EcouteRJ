@@ -1,3 +1,5 @@
+const { groupWordsToTokens } = require('./frenchTokenizer');
+
 const MOCK_SCRIPTS = {
     FRANCEINFO: [
         "Bonjour à tous, bienvenue sur franceinfo pour le point complet sur l'actualité en direct.",
@@ -81,6 +83,14 @@ function buildWordTimestamps(text, startSec) {
 
 function projectSegmentToPlayback(segment, playbackAnchorSec) {
     const anchor = Number(playbackAnchorSec || 0);
+    const projectWord = (w) => ({
+        ...w,
+        start: round3(w.streamStart - anchor),
+        end: round3(w.streamEnd - anchor)
+    });
+    const words = (segment.words || []).map(projectWord);
+    const rawTokens = Array.isArray(segment.tokens) ? segment.tokens : groupWordsToTokens(segment.words || []);
+    const tokens = rawTokens.map((group) => group.map(projectWord));
     return {
         id: segment.id,
         seq: segment.seq,
@@ -93,14 +103,8 @@ function projectSegmentToPlayback(segment, playbackAnchorSec) {
         start: round3(segment.streamStart - anchor),
         end: round3(segment.streamEnd - anchor),
         text: segment.text,
-        words: (segment.words || []).map((w) => ({
-            word: w.word,
-            streamStart: w.streamStart,
-            streamEnd: w.streamEnd,
-            start: round3(w.streamStart - anchor),
-            end: round3(w.streamEnd - anchor),
-            confidence: w.confidence
-        })),
+        words,
+        tokens,
         createdAt: segment.createdAt
     };
 }
@@ -119,9 +123,11 @@ class BaseSubtitleProvider {
 
     onAudioChunk(_chunkBuffer, _streamTimeMs) { }
 
-    emitSegment({ streamStart, streamEnd, text, words, isFinal = true, provider = 'custom' }) {
+    emitSegment({ streamStart, streamEnd, text, words, tokens, isFinal = true, provider = 'custom' }) {
         if (!this.running || !text) return;
         this.seq += 1;
+        const wordList = Array.isArray(words) ? words : [];
+        const tokenList = Array.isArray(tokens) ? tokens : groupWordsToTokens(wordList);
         const segment = {
             id: `${this.stationConfig.station.toLowerCase()}-${this.seq}`,
             seq: this.seq,
@@ -132,7 +138,8 @@ class BaseSubtitleProvider {
             streamStart: round3(streamStart),
             streamEnd: round3(Math.max(streamStart, streamEnd)),
             text: String(text).trim(),
-            words: Array.isArray(words) ? words : [],
+            words: wordList,
+            tokens: tokenList,
             createdAt: Date.now()
         };
 
