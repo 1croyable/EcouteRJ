@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import queue
 import re
 import threading
 import time
@@ -41,7 +42,7 @@ def is_sentence_end(word):
 
 def is_hallucination(text):
     t = str(text or "").strip()
-    if not t or HALLUCINATION_RE.search(t):
+    if not t or HALLUCINATION_RE.search(t) or re.match(r"^[♪♫\s.,!?…-]+$", t):
         return True
     toks = [norm_word(x) for x in t.split() if norm_word(x)]
     return len(toks) >= 6 and len(set(toks)) <= 2
@@ -111,6 +112,7 @@ class StreamSession:
         self.committed = 0.0
         self.last_norm = ""
         self.assembler = SentenceAssembler()
+        self.lock = threading.Lock()
 
     def append_pcm(self, pcm, end_sec):
         dur = len(pcm) / float(SAMPLE_RATE)
@@ -135,7 +137,7 @@ class StreamSession:
             self.committed = max(self.committed, win_end - RIGHT_GUARD_SEC)
             return {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0, "skipped": "silence"}
 
-        raw = engine.transcribe_array(self.buf, max_new_tokens=96)
+        raw = engine.transcribe_array(self.buf, max_new_tokens=96, station=self.station)
         infer_ms = raw["inferMs"]
         if is_hallucination(raw.get("text", "")):
             self.committed = max(self.committed, win_end - RIGHT_GUARD_SEC)
@@ -176,9 +178,22 @@ class WhisperCudaEngine:
         self.pipe = None
         self.ready = False
         self.load_error = None
-        self.lock = threading.Lock()
+        self.gpu_lock = threading.Lock()
+        self.fifo_queue = queue.Queue()
         self.sessions = {}
         self.infer_times = []
+        threading.Thread(target=self._gpu_worker_loop, daemon=True).start()
+
+    def _gpu_worker_loop(self):
+        while True:
+            job = self.fifo_queue.get()
+            try:
+                job["result"] = self._infer_on_gpu(job["audio"], job["max_new_tokens"])
+            except Exception as exc:
+                job["error"] = exc
+            finally:
+                job["done"].set()
+                self.fifo_queue.task_done()
 
     def load(self):
         if not torch.cuda.is_available():
@@ -203,17 +218,17 @@ class WhisperCudaEngine:
         except TypeError:
             self.pipe = pipeline("automatic-speech-recognition", torch_dtype=dtype, **pipe_kwargs)
 
-        self.transcribe_array(np.zeros(SAMPLE_RATE, dtype=np.float32), max_new_tokens=16)
+        self._infer_on_gpu(np.zeros(SAMPLE_RATE, dtype=np.float32), max_new_tokens=16)
         self.ready = True
-        print(f"[ASR_Worker] Ready in {time.perf_counter() - t0:.2f}s on {self.device_name}", flush=True)
+        print(f"[ASR_Worker] Ready in {time.perf_counter() - t0:.2f}s on {self.device_name} (FIFO shared model)", flush=True)
 
-    def transcribe_array(self, audio_f32, max_new_tokens=220):
+    def _infer_on_gpu(self, audio_f32, max_new_tokens=220):
         arr = np.ascontiguousarray(audio_f32, dtype=np.float32)
         if arr.ndim > 1:
             arr = arr.mean(axis=1)
         dur = len(arr) / float(SAMPLE_RATE)
 
-        with self.lock:
+        with self.gpu_lock:
             t0 = time.perf_counter()
             gen_kwargs = {"language": "french", "task": "transcribe", "num_beams": 1, "max_new_tokens": int(max_new_tokens), "no_repeat_ngram_size": 4}
             with torch.inference_mode():
@@ -222,7 +237,8 @@ class WhisperCudaEngine:
                 except Exception as e:
                     print(f"[ASR_Worker] word timestamps fallback: {e}", flush=True)
                     out = self.pipe({"array": arr, "sampling_rate": SAMPLE_RATE}, return_timestamps=True, generate_kwargs=gen_kwargs)
-            torch.cuda.synchronize()
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
             infer_ms = int((time.perf_counter() - t0) * 1000)
 
         self.infer_times = (self.infer_times + [infer_ms])[-50:]
@@ -242,6 +258,14 @@ class WhisperCudaEngine:
 
         text = str(out.get("text") or "").strip() or " ".join(w["word"] for w in words)
         return {"text": text, "words": words, "inferMs": infer_ms, "audioSec": r3(dur), "backend": "cuda", "device": self.device, "deviceName": self.device_name, "model": self.model_id}
+
+    def transcribe_array(self, audio_f32, max_new_tokens=220, station=""):
+        job = {"audio": audio_f32, "max_new_tokens": max_new_tokens, "station": station, "done": threading.Event(), "result": None, "error": None}
+        self.fifo_queue.put(job)
+        job["done"].wait()
+        if job["error"] is not None:
+            raise job["error"]
+        return job["result"]
 
     def transcribe_file(self, path):
         data, sr = sf.read(path, dtype="float32")
@@ -280,6 +304,9 @@ def make_handler(engine):
                 "device": engine.device,
                 "deviceName": engine.device_name,
                 "activeStreams": len(engine.sessions),
+                "activeStations": sorted({s.station for s in engine.sessions.values()}),
+                "queueMode": "fifo",
+                "queueDepth": engine.fifo_queue.qsize(),
                 "avgInferMs": avg,
             })
 
@@ -308,8 +335,10 @@ def make_handler(engine):
                 pcm = np.frombuffer(body, dtype=np.float32)
                 if pcm.size == 0:
                     return self._json(200, {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0})
-                sess.append_pcm(pcm, float((qs.get("endSec") or ["0"])[0]))
-                return self._json(200, sess.process_step(engine))
+                with sess.lock:
+                    sess.append_pcm(pcm, float((qs.get("endSec") or ["0"])[0]))
+                    res = sess.process_step(engine)
+                return self._json(200, res)
 
             if u.path == "/stream/stop":
                 sid = str(json.loads(body.decode("utf-8") or "{}").get("streamId") or "")

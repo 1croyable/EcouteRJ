@@ -98,6 +98,7 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
       id: `${seg.id}-L${lineIdx}`,
       seq: `${seg.seq}-${lineIdx}`,
       parentSeq: seg.seq,
+      isFinal: seg.isFinal !== false,
       streamStart: firstW ? firstW.streamStart : seg.streamStart,
       streamEnd: lastW ? lastW.streamEnd : seg.streamEnd,
       text: lineWords.map((w) => w.word).join(' '),
@@ -303,16 +304,30 @@ Page({
     }
     if (targetStreamSec >= list[0].startSec - 0.6 && targetStreamSec < list[0].startSec) return 0;
     const last = list.length - 1;
-    if (targetStreamSec >= list[last].startSec && targetStreamSec <= list[last].endSec + 1.5) return last;
+    if (targetStreamSec >= list[last].startSec && targetStreamSec <= list[last].endSec) return last;
     return -1;
   },
 
   _isStreamSecPlayable(targetStreamSec) {
     if (typeof targetStreamSec !== 'number' || Number.isNaN(targetStreamSec)) return false;
-    if (this._findCachedSegmentIndex(targetStreamSec) !== -1) return true;
     const liveHead = this._getLiveHeadSec();
+    const maxAlignedSec = liveHead > 0 ? (liveHead - MIN_DELAY_SEC + 0.15) : Infinity;
+    if (targetStreamSec > maxAlignedSec) return false;
+    if (this._findCachedSegmentIndex(targetStreamSec) !== -1) return true;
     const serverEarliest = Math.max(0, liveHead - 295);
-    return liveHead > 0 && targetStreamSec >= serverEarliest && targetStreamSec <= liveHead + 2;
+    return liveHead > 0 && targetStreamSec >= serverEarliest && targetStreamSec <= maxAlignedSec;
+  },
+
+  _isCurrentSpeakingLine(idx) {
+    const seg = this._segments[idx];
+    if (!seg) return false;
+    if (idx === this.data.activeSubIdx) return true;
+    const activeSeg = this.data.activeSubIdx >= 0 ? this._segments[this.data.activeSubIdx] : null;
+    if (activeSeg && seg.parentSeq === activeSeg.parentSeq) return true;
+    if (seg.isFinal === false) return true;
+    const liveHead = this._getLiveHeadSec();
+    if (liveHead > 0 && seg.streamStart > (liveHead - MIN_DELAY_SEC + 0.15)) return true;
+    return false;
   },
 
   _getCurrentStreamSec() {
@@ -726,7 +741,8 @@ Page({
     const bestIdx = this._findClosestSubIdx(this.data.subScrollY);
     const targetY = this._getSnapY(bestIdx);
     const seg = this._segments[bestIdx];
-    const canJump = Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
+    const isCurrentSentence = this._isCurrentSpeakingLine(bestIdx);
+    const canJump = !isCurrentSentence && Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
     this._subManual = true;
 
     this.setData({
@@ -734,7 +750,7 @@ Page({
       subAnimate: true,
       subScrollY: targetY,
       snappedIdx: bestIdx,
-      showJumpBtn: true,
+      showJumpBtn: !isCurrentSentence,
       canJumpSnapped: canJump
     });
 
@@ -746,7 +762,7 @@ Page({
   handleJumpToSubtitle() {
     const idx = this.data.snappedIdx;
     const seg = this._segments[idx];
-    if (!seg || !this.sid) return;
+    if (!seg || !this.sid || this._isCurrentSpeakingLine(idx)) return;
     if (!this._isStreamSecPlayable(seg.streamStart)) {
       this.setData({ canJumpSnapped: false });
       wx.showToast({ title: '该段音频已超出缓存范围', icon: 'none' });
@@ -858,7 +874,8 @@ Page({
       if (!seg || typeof seg.seq !== 'number') continue;
       if (seg.seq > this._lastSeq) this._lastSeq = seg.seq;
 
-      if (this._segMap[seg.seq] === seg.text) continue;
+      const segSig = `${seg.text}|${seg.isFinal !== false ? 1 : 0}`;
+      if (this._segMap[seg.seq] === segSig) continue;
       const lines = splitSegmentToLines(seg, maxLinePx, fontPx, rpxToPx);
       if (!lines.length) continue;
 
@@ -875,7 +892,7 @@ Page({
           viewLen += 1;
         }
       }
-      this._segMap[seg.seq] = seg.text;
+      this._segMap[seg.seq] = segSig;
       added = true;
     }
 
