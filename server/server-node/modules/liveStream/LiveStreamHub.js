@@ -266,7 +266,7 @@ class LiveSession {
 
     send(payload) {
         if (this.ws && this.ws.readyState === 1) {
-            try { this.ws.send(JSON.stringify(payload)); } catch (_) { }
+            try { this.ws.send(JSON.stringify({ station: this.station, ...payload })); } catch (_) { }
         }
     }
 
@@ -290,10 +290,9 @@ class LiveSession {
         }
     }
 
-    updateAnchor(anchorSec, offsetSec, bufferedSec) {
+    updateAnchor(anchorSec) {
         this.playbackAnchorSec = anchorSec;
         this.lastPushedSeq = 0;
-        this.send({ type: 'anchor', playbackAnchorSec: anchorSec, offsetSec, bufferedSec });
         this._replaySubtitles();
     }
 

@@ -414,7 +414,7 @@ Page({
           }
 
           const respStation = getHeader(res.header, 'x-live-station');
-          if (respStation && this._expectedStation && respStation.toUpperCase() !== this._expectedStation.toUpperCase()) {
+          if (respStation && this.data.activeStation && respStation.toUpperCase() !== this.data.activeStation.toUpperCase()) {
             this._fetching = false;
             return reject(new Error('station mismatch'));
           }
@@ -625,7 +625,7 @@ Page({
   },
 
   _getSubItemPx() {
-    return this._subItemH || (54 * ((this.windowWidth || 375) / 750));
+    return 54 * ((this.windowWidth || 375) / 750);
   },
 
   _getSubBoxPx() {
@@ -636,44 +636,22 @@ Page({
     const count = this._segments ? this._segments.length : 0;
     if (!count) return 0;
     const clamped = Math.max(0, Math.min(count - 1, idx));
-    const boxH = this._getSubBoxPx();
-    const centers = this._subCenters || [];
-    const centerY = centers.length === count ? centers[clamped] : ((clamped + 0.5) * this._getSubItemPx());
-    return Math.round((boxH / 2) - centerY);
+    return Math.round((this._getSubBoxPx() / 2) - ((clamped + 0.5) * this._getSubItemPx()));
   },
 
   _findClosestSubIdx(scrollY) {
     const count = this._segments ? this._segments.length : 0;
     if (!count) return 0;
-    const boxH = this._getSubBoxPx();
-    const targetCenter = (boxH / 2) - scrollY;
-    const centers = this._subCenters || [];
-    if (centers.length !== count) {
-      const idx = Math.round((targetCenter / this._getSubItemPx()) - 0.5);
-      return Math.max(0, Math.min(count - 1, idx));
-    }
-    let best = 0, minDiff = Infinity;
-    for (let i = 0; i < centers.length; i++) {
-      const diff = Math.abs(centers[i] - targetCenter);
-      if (diff < minDiff) { minDiff = diff; best = i; }
-    }
-    return best;
+    const targetCenter = (this._getSubBoxPx() / 2) - scrollY;
+    const idx = Math.round((targetCenter / this._getSubItemPx()) - 0.5);
+    return Math.max(0, Math.min(count - 1, idx));
   },
 
-  _measureSubtitleLayout(afterMeasure) {
-    const token = this._token;
+  _measureSubBox(afterMeasure) {
     const q = wx.createSelectorQuery().in(this);
     q.select('.subtitles').boundingClientRect();
-    q.select('.subtitle-track').boundingClientRect();
-    q.selectAll('.sub-item').boundingClientRect();
     q.exec((res) => {
-      if (this._token !== token) return;
       if (res && res[0] && res[0].height > 0) this._subBoxH = res[0].height;
-      if (res && res[1] && Array.isArray(res[2]) && res[2].length) {
-        const trackTop = res[1].top;
-        this._subCenters = res[2].map((r) => (r.top + r.height / 2) - trackTop);
-        if (res[2][0].height > 0) this._subItemH = res[2][0].height;
-      }
       if (typeof afterMeasure === 'function') afterMeasure();
     });
   },
@@ -835,8 +813,6 @@ Page({
     this._clearSubReturnTimer();
     this._segments = [];
     this._segMap = {};
-    this._lastSeq = 0;
-    this._subCenters = [];
     this._subManual = false;
     this._subDragging = false;
     this._rSubIdx = -1;
@@ -867,16 +843,13 @@ Page({
 
   _upsertSubtitles(list) {
     if (!Array.isArray(list) || !list.length) return;
+    const activeSt = String(this.data.activeStation || '').toUpperCase();
     let changed = false;
     const { maxLinePx, fontPx, rpxToPx } = this._getSubLineMetrics();
 
     for (const seg of list) {
       if (!seg || typeof seg.seq !== 'number') continue;
-      if (seg.station && this._expectedStation && seg.station.toUpperCase() !== this._expectedStation.toUpperCase()) {
-        console.warn('[live][sub] ignore stale station subtitle:', seg.station, 'expected:', this._expectedStation);
-        continue;
-      }
-      if (seg.seq > this._lastSeq) this._lastSeq = seg.seq;
+      if (seg.station && activeSt && seg.station.toUpperCase() !== activeSt) continue;
 
       const segSig = `${seg.text}|${seg.isFinal !== false ? 1 : 0}`;
       if (this._segMap[seg.seq] === segSig) continue;
@@ -901,21 +874,12 @@ Page({
       this._segments.splice(0, this._segments.length - MAX_SUBTITLE_COUNT);
     }
 
-    const token = this._token;
     this.setData({
       subtitleState: 'ready',
       subtitleList: this._segments.map(toViewSubtitle)
     }, () => {
-      if (this._token !== token) return;
+      if (String(this.data.activeStation || '').toUpperCase() !== activeSt) return;
       this._syncSubtitles(this._getCurrentStreamSec());
-      this._measureSubtitleLayout(() => {
-        if (!this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused && this.data.activeSubIdx >= 0) {
-          const snapY = this._getSnapY(this.data.activeSubIdx);
-          if (snapY !== this.data.subScrollY) {
-            this.setData({ subAnimate: this._rSubIdx > 0, subScrollY: snapY });
-          }
-        }
-      });
     });
   },
 
@@ -1110,10 +1074,13 @@ Page({
         finish();
       });
       sock.onMessage((res) => {
-        if (this._token !== token) return;
         const msg = JSON.parse(res.data);
         if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
-        else if (msg.type === 'subtitle' && msg.segment) this._upsertSubtitles([msg.segment]);
+        else if (msg.type === 'subtitle' && msg.segment) {
+          const st = String(msg.station || msg.segment.station || '').toUpperCase();
+          if (st && st !== String(this.data.activeStation || '').toUpperCase()) return;
+          this._upsertSubtitles([msg.segment]);
+        }
       });
     });
   },
@@ -1274,7 +1241,6 @@ Page({
     this._audioCache = [];
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;
-    this._expectedStation = '';
     this._recordStats(0, true);
 
     if (this._dictReqTask) { try { this._dictReqTask.abort(); } catch (_) { } this._dictReqTask = null; }
@@ -1307,7 +1273,6 @@ Page({
     this._resetSubtitles('正在连接频道...');
     this._wantPlay = true;
     this._isPaused = false;
-    this._expectedStation = station;
     this.setData({
       loading: true,
       isBuffering: true,
@@ -1341,7 +1306,6 @@ Page({
 
       this.sid = info.sid;
       this.segmentBaseUrl = info.segmentBaseUrl;
-      this._expectedStation = info.station || station;
 
       const wsReady = this._connectWs(info.wsUrl, token);
       const firstSeg = this._fetchSegment(gen, true);
@@ -1363,12 +1327,7 @@ Page({
       }, () => {
         if (this._token !== token) return;
         this._startUiTicker();
-        this._syncSubtitles(this._getCurrentStreamSec());
-        this._measureSubtitleLayout(() => {
-          if (!this._subManual && !this._subDragging && this.data.activeSubIdx >= 0) {
-            this.setData({ subAnimate: false, subScrollY: this._getSnapY(this.data.activeSubIdx) });
-          }
-        });
+        this._measureSubBox(() => this._syncSubtitles(this._getCurrentStreamSec()));
       });
       this._pumpNextSegment(gen);
     } catch (err) {
@@ -1407,7 +1366,6 @@ Page({
     this._segments = [];
     this._segMap = {};
     this._audioCache = [];
-    this._subCenters = [];
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;
     this._frameCursor = this._nextSched = 0;
@@ -1423,7 +1381,6 @@ Page({
     this._lagBaseSec = 0;
     this._pauseStartedAtMs = 0;
     this._tappedToken = null;
-    this._expectedStation = '';
     if (wx.setInnerAudioOption) wx.setInnerAudioOption({ obeyMuteSwitch: false });
   },
 
