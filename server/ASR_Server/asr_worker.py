@@ -17,8 +17,10 @@ from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
 SAMPLE_RATE = 16000
 MAX_WINDOW_SEC = 5.2
 MIN_INFER_SEC = 1.2
+INFER_STEP_SEC = 0.5
 LEFT_CONTEXT_SEC = 0.6
 RIGHT_GUARD_SEC = 0.35
+PAUSE_SEC = 0.5
 SILENCE_RMS = 0.0035
 
 FRENCH_ABBREVS = {"m.", "mme.", "mmes.", "mlle.", "dr.", "prof.", "st.", "ste.", "etc.", "av.", "bd.", "cf.", "ex.", "p.", "pp.", "vol.", "no.", "n°"}
@@ -94,9 +96,8 @@ class SentenceAssembler:
                 emitted.append(self._close(True))
 
         if self.words and len(self.words) > self.last_count:
-            if len(self.words) >= 3 or (self.words[-1]["streamEnd"] - self.words[0]["streamStart"]) >= 0.9:
-                emitted.append(self._close(False))
-                self.last_count = len(self.words)
+            emitted.append(self._close(False))
+            self.last_count = len(self.words)
         return emitted
 
     def flush(self):
@@ -111,6 +112,7 @@ class StreamSession:
         self.origin = None
         self.committed = 0.0
         self.last_norm = ""
+        self.last_step_end = None
         self.assembler = SentenceAssembler()
         self.lock = threading.Lock()
 
@@ -129,13 +131,26 @@ class StreamSession:
     def process_step(self, engine):
         win_dur = len(self.buf) / float(SAMPLE_RATE)
         win_end = (self.origin or 0.0) + win_dur
-        if win_dur < MIN_INFER_SEC or (win_end - self.committed) < 0.9:
-            return {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0}
 
-        tail = self.buf[-min(len(self.buf), int(1.5 * SAMPLE_RATE)):]
-        if float(np.sqrt(np.mean(np.square(tail)))) < SILENCE_RMS:
-            self.committed = max(self.committed, win_end - RIGHT_GUARD_SEC)
-            return {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0, "skipped": "silence"}
+        if (self.last_step_end is None and win_dur < MIN_INFER_SEC) or (
+            self.last_step_end is not None and win_end - self.last_step_end < INFER_STEP_SEC - 1e-6
+        ):
+            return {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0}
+        self.last_step_end = win_end
+
+        tail = self.buf[-min(len(self.buf), int(PAUSE_SEC * SAMPLE_RATE)):]
+        paused = float(np.sqrt(np.mean(np.square(tail)))) < SILENCE_RMS
+        pending_start = int(max(0.0, self.committed - self.origin) * SAMPLE_RATE)
+        pending = self.buf[pending_start:]
+
+        frame_size = int(0.02 * SAMPLE_RATE)
+        has_pending_speech = any(
+            float(np.sqrt(np.mean(np.square(pending[i:i + frame_size])))) >= SILENCE_RMS
+            for i in range(0, pending.size, frame_size)
+        )
+        if not has_pending_speech:
+            self.committed = max(self.committed, win_end)
+            return {"ok": True, "segments": self.assembler.flush(), "inferMs": 0, "latencyMs": 0, "skipped": "silence"}
 
         raw = engine.transcribe_array(self.buf, max_new_tokens=96, station=self.station)
         infer_ms = raw["inferMs"]
@@ -151,7 +166,7 @@ class StreamSession:
                 continue
             if st < self.committed - 0.12 and norm_word(w["word"]) == self.last_norm:
                 continue
-            if ed > cutoff and st > self.committed + 0.2:
+            if ed > cutoff:
                 break
             st = max(st, self.committed)
             confirmed.append({"word": w["word"], "streamStart": st, "streamEnd": max(st + 0.04, ed), "confidence": 0.96})
@@ -161,6 +176,8 @@ class StreamSession:
         if confirmed:
             self.committed = confirmed[-1]["streamEnd"]
             segments = self.assembler.push_words(confirmed)
+            if paused:
+                segments.extend(self.assembler.flush())
             trim = int(max(0.0, self.committed - LEFT_CONTEXT_SEC - self.origin) * SAMPLE_RATE)
             if 0 < trim < len(self.buf):
                 self.buf = self.buf[trim:]

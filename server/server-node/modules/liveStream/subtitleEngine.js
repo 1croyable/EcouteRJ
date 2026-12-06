@@ -4,7 +4,8 @@ const { groupWordsToTokens } = require('./frenchTokenizer');
 const asrManager = require('../asr/asrManager');
 
 const PCM_RATE = 16000;
-const STEP_BYTES = PCM_RATE * 4;
+
+const STEP_BYTES = PCM_RATE * 4 / 2;
 const r3 = (n) => Math.round(n * 1000) / 1000;
 
 function projectSegmentToPlayback(segment, playbackAnchorSec) {
