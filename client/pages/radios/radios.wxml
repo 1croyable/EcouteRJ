@@ -53,10 +53,10 @@
                   catch:touchend="onSubTouchEnd"
                   catch:touchcancel="onSubTouchEnd"
                 >
-                  <view class="subtitle-loading" wx:if="{{subtitleState !== 'ready' || subtitleList.length === 0}}">
+                  <view class="subtitle-loading" wx:if="{{subtitleList.length === 0 || !subtitleHasVisibleWords}}">
                     <text class="loading-text">{{subtitleStatusText}}</text>
                   </view>
-                  <block wx:else>
+                  <block wx:if="{{subtitleList.length > 0}}">
                     <view class="sub-align-bar {{(subDragging || showJumpBtn) ? 'visible' : ''}}"></view>
                     <view class="subtitle-viewport">
                       <view
@@ -83,6 +83,9 @@
                             data-gidx="{{w.gIdx}}"
                             data-widx="{{w.wIdx}}"
                           ><text style="animation-delay: {{w.entryDelayMs}}ms;" class="subtitle-word {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? (sIdx === activeSubIdx ? (w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')) : 'word-upcoming') : 'word-idle'}}">{{w.word}}{{w.space ? ' ' : ''}}</text></view>
+                        </view>
+                        <view wx:if="{{subtitleWaiting}}" class="sub-item subtitle-waiting">
+                          <text class="loading-text">字幕加载中...</text>
                         </view>
                       </view>
                     </view>

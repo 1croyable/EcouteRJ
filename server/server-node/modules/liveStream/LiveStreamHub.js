@@ -6,7 +6,7 @@ const { Mp3FrameExtractor } = require('./mp3FrameSync');
 const { createSubtitleProvider, projectSegmentToPlayback } = require('./subtitleEngine');
 const asrManager = require('../asr/asrManager');
 
-const MIN_DELAY_SEC = 5;
+const MIN_DELAY_SEC = 3;
 const RING_BUFFER_MS = 300 * 1000;
 const SUBTITLE_KEEP_SEC = 360;
 const WS_CLOSED_GRACE_MS = 30000;
@@ -46,12 +46,13 @@ class StationChannel {
         this.sessions.add(session);
         console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接 +1 (active=${this.sessions.size})`);
         if (!this.running) this.start();
+        this.onWsChanged();
     }
 
     detachSession(session) {
         if (!this.sessions.delete(session)) return;
         console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接 -1 (active=${this.sessions.size})`);
-
+        this.onWsChanged();
     }
 
     start() {
@@ -66,19 +67,32 @@ class StationChannel {
     }
 
     onWsChanged() {
+        const listeners = Array.from(this.sessions).some((session) => session.ws && session.ws.readyState === 1);
+        if (!listeners) {
+            this.subtitleStartVersion = (this.subtitleStartVersion || 0) + 1;
+            this.subtitleStarting = false;
+            this.transcriptionStartMs = null;
+            this.subtitleRetryAt = 0;
+            if (this.subtitleProvider.running) this.subtitleProvider.stop();
+            this.segments = [];
+            return;
+        }
         if (this.running && this._burstSettled && !this.subtitleProvider.running && !this.subtitleStarting && Date.now() >= (this.subtitleRetryAt || 0)) {
             this.subtitleStarting = true;
+            const version = this.subtitleStartVersion = (this.subtitleStartVersion || 0) + 1;
+            if (this.transcriptionStartMs == null) this.transcriptionStartMs = this.audioCursorMs;
             asrManager.ensureStarted().then(() => {
-                if (!this.running || this.subtitleProvider.running) return;
-                const seedTargetMs = Math.max(0, this.audioCursorMs - MIN_DELAY_SEC * 1000);
+                if (!this.running || version !== this.subtitleStartVersion || this.subtitleProvider.running) return;
+                const seedTargetMs = this.transcriptionStartMs;
                 const seedFrames = this.frames.filter((f) => f.streamTimeMs >= seedTargetMs);
                 const seedOriginMs = seedFrames.length ? seedFrames[0].streamTimeMs : this.audioCursorMs;
                 this.subtitleProvider.start(seedOriginMs);
                 if (seedFrames.length) {
                     this.subtitleProvider.onAudioChunk(Buffer.concat(seedFrames.map((f) => f.buffer)), this.audioCursorMs);
                 }
-            }).catch(() => { this.subtitleRetryAt = Date.now() + 15000; })
-                .finally(() => { this.subtitleStarting = false; });
+                this.transcriptionStartMs = null;
+            }).catch(() => { if (version === this.subtitleStartVersion) this.subtitleRetryAt = Date.now() + 15000; })
+                .finally(() => { if (version === this.subtitleStartVersion) this.subtitleStarting = false; });
         }
     }
 
@@ -257,7 +271,7 @@ class StationChannel {
         const anchor = session.playbackAnchorSec || 0;
         const minSec = Math.max(0, (session.joinedAtStreamMs || 0) / 1000, anchor);
         let first = this.segments.findIndex((s) => s.streamEnd >= minSec);
-        if (first === -1) first = Math.max(0, this.segments.length - 1);
+        if (first === -1) return [];
         return this.segments.slice(first)
             .filter((s) => s.seq > afterSeq)
             .map((s) => projectSegmentToPlayback(s, anchor));
@@ -265,6 +279,7 @@ class StationChannel {
 
     stop() {
         this.running = false;
+        this.subtitleStartVersion = (this.subtitleStartVersion || 0) + 1;
         this.upstreamConnected = false;
         this._burstSettled = false;
         clearTimeout(this._burstTimer);
@@ -429,11 +444,11 @@ class LiveStreamHub {
                 running: ch.running,
                 upstreamConnected: ch.upstreamConnected,
                 bufferedSec: round3(ch.getBufferedMs() / 1000),
-                activeConnections: ch.sessions.size,
+                activeConnections: Array.from(ch.sessions).filter((session) => session.ws && session.ws.readyState === 1).length,
                 segmentsCount: ch.segments.length,
                 revision: ch.revision,
                 liveHeadSec: round3(ch.audioCursorMs / 1000),
-                asrLagSec: round3(Math.max(0, ch.audioCursorMs / 1000 - (ch.subtitleProvider.processedEndSec || 0))),
+                asrLagSec: ch.subtitleProvider.running ? round3(Math.max(0, ch.audioCursorMs / 1000 - (ch.subtitleProvider.processedEndSec || 0))) : 0,
                 asr: ch.subtitleProvider.getStats(),
                 model: ch.stationConfig.model
             };

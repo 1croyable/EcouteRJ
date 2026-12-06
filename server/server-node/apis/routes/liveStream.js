@@ -4,7 +4,7 @@ const { resolveStation, listStations } = require('../../modules/liveStream/stati
 const hub = require('../../modules/liveStream/LiveStreamHub');
 const { lookupFrenchTerm } = require('../../modules/liveStream/dictionaryService');
 
-const MIN_DELAY_SEC = hub.MIN_DELAY_SEC || 5;
+const MIN_DELAY_SEC = hub.MIN_DELAY_SEC || 3;
 const MAX_BUFFER_SEC = hub.MAX_BUFFER_SEC || 300;
 const router = express.Router();
 
@@ -95,8 +95,9 @@ router.get('/segment', async (req, res) => {
             'Cache-Control': 'no-cache, no-store',
             'Access-Control-Allow-Origin': '*',
             'Cross-Origin-Resource-Policy': 'cross-origin',
-            'Access-Control-Expose-Headers': 'X-Live-Station, X-Segment-Start-Sec, X-Segment-End-Sec, X-Segment-Last-Frame-Id, X-Live-Offset-Sec, X-Live-Buffered-Sec, X-Segment-Discontinuous, X-Cache-At-Start',
+            'Access-Control-Expose-Headers': 'X-Live-Station, X-Live-Head-Sec, X-Segment-Start-Sec, X-Segment-End-Sec, X-Segment-Last-Frame-Id, X-Live-Offset-Sec, X-Live-Buffered-Sec, X-Segment-Discontinuous, X-Cache-At-Start',
             'X-Live-Station': session.station,
+            'X-Live-Head-Sec': String(session.channel.audioCursorMs / 1000),
             'X-Segment-Start-Sec': String(seg.startSec),
             'X-Segment-End-Sec': String(seg.endSec),
             'X-Segment-Last-Frame-Id': String(seg.lastFrameId),
@@ -163,7 +164,7 @@ function attachLiveStreamWebSocket(httpServer) {
             const pingTimer = setInterval(() => {
                 if (ws.readyState !== 1) return;
                 if (++missed > 2) { clearInterval(pingTimer); try { ws.terminate(); } catch (_) { } return; }
-                try { ws.ping(); ws.send(JSON.stringify({ type: 'ping', ts: Date.now() })); } catch (_) { }
+                try { ws.ping(); ws.send(JSON.stringify({ type: 'ping', ts: Date.now(), liveHeadSec: session.channel.audioCursorMs / 1000 })); } catch (_) { }
             }, 5000);
 
             ws.on('message', (raw) => {

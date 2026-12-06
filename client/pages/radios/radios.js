@@ -1,7 +1,7 @@
 const app = getApp();
 
 const { API_BASE } = require('../../config');
-const MIN_DELAY_SEC = 5;
+const MIN_DELAY_SEC = 3;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
 const SUB_RETURN_MS = 2000;
@@ -178,6 +178,8 @@ Page({
     subtitleState: 'loading',
     subtitleStatusText: '字幕加载中...',
     subtitleList: [],
+    subtitleWaiting: true,
+    subtitleHasVisibleWords: false,
     activeSubIdx: -1,
     activeWordIndex: -1,
     subScrollY: 0,
@@ -370,9 +372,7 @@ Page({
   },
 
   _getFrontendStreamSec() {
-    const clockSec = Number.isFinite(this._frontendOrigin)
-      ? this._frontendOrigin + Math.max(0, (Date.now() - this._frontendWallStartMs) / 1000)
-      : (this._subtitleDisplaySec || 0);
+    const clockSec = Math.max(0, this._getLiveHeadSec() - MIN_DELAY_SEC);
     this._subtitleDisplaySec = Math.max(this._subtitleDisplaySec || 0, clockSec);
     return this._subtitleDisplaySec;
   },
@@ -384,6 +384,13 @@ Page({
       if (wallEst > head) head = wallEst;
     }
     return head;
+  },
+
+  _updateLiveHead(headSec) {
+    if (!Number.isFinite(headSec) || headSec < (this._latestLiveStreamSec || 0)) return;
+    this._latestLiveStreamSec = headSec;
+    this._liveBaseSec = headSec;
+    this._liveWallStartMs = Date.now();
   },
 
   _syncLiveLag() {
@@ -463,6 +470,8 @@ Page({
           const startSec = Number(getHeader(res.header, 'x-segment-start-sec') || 0);
           const endSec = Number(getHeader(res.header, 'x-segment-end-sec') || (startSec + SEGMENT_SEC));
           const actualOffset = Number(getHeader(res.header, 'x-live-offset-sec') || this.data.offsetSec || MIN_DELAY_SEC);
+          const liveHead = Number(getHeader(res.header, 'x-live-head-sec'));
+          if (Number.isFinite(liveHead)) this._updateLiveHead(liveHead);
           const discontinuous = getHeader(res.header, 'x-segment-discontinuous') === '1';
           const atCacheStart = getHeader(res.header, 'x-cache-at-start') === '1';
           const rawBuffer = res.data.slice(0);
@@ -514,10 +523,6 @@ Page({
       this._baseCtxTime = startAt;
       this._playStreamOrigin = segStart;
       if (this._initialStreamSec === null) this._initialStreamSec = seg.startSec;
-    }
-    if (!Number.isFinite(this._frontendOrigin)) {
-      this._frontendOrigin = segStart;
-      this._frontendWallStartMs = Date.now() + Math.max(0, startAt - now) * 1000;
     }
 
     if (trim > 0) src.start(startAt, trim);
@@ -685,7 +690,7 @@ Page({
   },
 
   _findClosestSubIdx(scrollY) {
-    const count = this._visibleCount || (this.data.subtitleList ? this.data.subtitleList.length : 0);
+    const count = this.data.subtitleList ? this.data.subtitleList.length : 0;
     if (!count) return 0;
     const targetCenter = (this._getSubBoxPx() / 2) - scrollY;
     const idx = Math.round((targetCenter / this._getSubItemPx()) - 0.5);
@@ -859,8 +864,6 @@ Page({
     this._segments = [];
     this._subtitlePool = new Map();
     this._subtitleDisplaySec = 0;
-    this._frontendOrigin = null;
-    this._frontendWallStartMs = 0;
     this._visibleCount = 0;
     this._lastVisTailKey = '';
     this._subManual = false;
@@ -871,6 +874,8 @@ Page({
       subtitleState: 'loading',
       subtitleStatusText: statusText,
       subtitleList: [],
+      subtitleWaiting: true,
+      subtitleHasVisibleWords: false,
       activeSubIdx: -1,
       activeWordIndex: -1,
       subScrollY: 0,
@@ -914,14 +919,14 @@ Page({
 
       const old = pool.get(seg.seq);
       if (old && Number.isFinite(seg.revision) && Number.isFinite(old.revision) && seg.revision < old.revision) continue;
-      const segSig = JSON.stringify([seg.text, seg.isFinal, seg.words, seg.tokens]);
+      const segSig = JSON.stringify([seg.text, seg.isFinal, seg.streamStart, seg.streamEnd, seg.words, seg.tokens]);
       if (old && old.signature === segSig) {
         old.revision = seg.revision;
         continue;
       }
       const lines = splitSegmentToLines(seg, maxLinePx, fontPx, rpxToPx);
       if (!lines.length) continue;
-      pool.set(seg.seq, { revision: seg.revision, signature: segSig });
+      pool.set(seg.seq, { revision: seg.revision, signature: segSig, streamStart: seg.streamStart, streamEnd: seg.streamEnd });
 
       if (old) {
         const firstIdx = this._segments.findIndex((x) => x.parentSeq === seg.seq);
@@ -942,7 +947,10 @@ Page({
 
   _syncSubtitles(streamSec, forceList = false) {
     const segs = this._segments;
-    if (!segs.length) return;
+    if (!segs.length) {
+      if (!this.data.subtitleWaiting) this.setData({ subtitleWaiting: true, subtitleStatusText: '字幕加载中...' });
+      return;
+    }
 
     let idx = segs.findIndex((s) => streamSec >= s.streamStart && streamSec <= s.streamEnd);
     if (idx === -1) {
@@ -953,9 +961,15 @@ Page({
     this._subtitleDisplaySec = Math.max(this._getFrontendStreamSec(), streamSec);
     let displayIdx = segs.length - 1;
     while (displayIdx >= 0 && segs[displayIdx].streamStart > this._subtitleDisplaySec) displayIdx--;
-    if (displayIdx < 0) return;
+    if (displayIdx < 0) {
+      if (!this.data.subtitleWaiting) this.setData({ subtitleWaiting: true });
+      return;
+    }
     const visible = this._getVisibleSegments(displayIdx);
-    this._visibleCount = visible.length;
+    const frontSentence = this._subtitlePool.get(segs[displayIdx].parentSeq);
+    const waiting = !frontSentence || this._subtitleDisplaySec > frontSentence.streamEnd + 0.15;
+    const waitingChanged = waiting !== this.data.subtitleWaiting;
+    this._visibleCount = visible.length + (waiting ? 1 : 0);
     const tail = visible[visible.length - 1];
     const visTailKey = `${visible.length}|${tail.seq}|${tail.text}`;
     const listChg = forceList || visTailKey !== this._lastVisTailKey;
@@ -975,12 +989,13 @@ Page({
     }
 
     const shouldFollow = idx >= 0 && !this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused;
-    const targetScrollY = shouldFollow ? this._getSnapY(idx) : this.data.subScrollY;
+    const userCovered = cur && streamSec <= cur.streamEnd + 0.15;
+    const targetScrollY = shouldFollow ? this._getSnapY(!userCovered && waiting ? visible.length : idx) : this.data.subScrollY;
     const scrollChg = shouldFollow && targetScrollY !== this.data.subScrollY;
     const subChg = this._rSubIdx !== idx || this.data.subtitleState !== 'ready';
-    if (!subChg && this._rWordIdx === wIdx && !scrollChg && !listChg) return;
+    if (!subChg && this._rWordIdx === wIdx && !scrollChg && !listChg && !waitingChanged) return;
 
-    const patch = { activeWordIndex: wIdx };
+    const patch = { activeWordIndex: wIdx, subtitleWaiting: waiting, subtitleStatusText: '字幕加载中...' };
     let layoutVersion;
     if (listChg) {
       patch.subtitleState = 'ready';
@@ -1025,19 +1040,20 @@ Page({
     q.exec((res) => {
       if (version !== this._subtitleLayoutVersion || token !== this._token) return;
       const [track, rows, rects] = res || [];
-      if (!track || !track.width || !rows || !rects) return;
       const patch = {};
       const gapPx = 6 * (this.windowWidth || 375) / 750;
-      rows.forEach((row) => {
-        const sIdx = Number(row.dataset.sidx);
-        const sub = this.data.subtitleList[sIdx];
-
-        if (!sub || !row.width) return;
-
-        const scale = row.width / track.width;
-        const widths = new Map(rects.filter((r) => Number(r.dataset.sidx) === sIdx)
+      (this.data.subtitleList || []).forEach((sub, sIdx) => {
+        if (!sub.needsLayout) return;
+        const row = (rows || []).find((item) => Number((item.dataset || {}).sidx) === sIdx);
+        const scale = row && row.width && track && track.width ? row.width / track.width : 1;
+        const widths = new Map((rects || []).filter((r) => Number((r.dataset || {}).sidx) === sIdx)
           .map((r) => [Number(r.dataset.widx), r.width / scale]));
-        if (widths.size !== sub.renderWords.length) return;
+        const { fontPx, rpxToPx } = this._getSubLineMetrics();
+        sub.renderWords.forEach((w) => {
+          if (!(widths.get(w.wIdx) > 0)) {
+            widths.set(w.wIdx, estimateWordPx(w.word + (w.space ? ' ' : ''), fontPx) + (w.first ? 3 * rpxToPx : 0) + (w.last ? 3 * rpxToPx : 0));
+          }
+        });
         const total = sub.renderWords.reduce((sum, w) => sum + widths.get(w.wIdx) + (w.last ? gapPx : 0), 0) - gapPx;
         let x = -total / 2;
         sub.renderWords.forEach((w, index) => {
@@ -1047,6 +1063,7 @@ Page({
           x += widths.get(w.wIdx) + (w.last ? gapPx : 0);
         });
         patch[`subtitleList[${sIdx}].needsLayout`] = false;
+        patch.subtitleHasVisibleWords = true;
       });
       if (Object.keys(patch).length) this.setData(patch);
     });
@@ -1216,14 +1233,12 @@ Page({
         if (this._token !== token || this._ws !== sock) return;
         let msg;
         try { msg = JSON.parse(res.data); } catch (_) { return; }
+        this._updateLiveHead(msg.liveHeadSec);
         if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
         else if (msg.type === 'subtitle' || msg.type === 'subtitle_snapshot') {
           const st = String(msg.station || (msg.segment && msg.segment.station) || '').toUpperCase();
           if (st && st !== String(this.data.activeStation || '').toUpperCase()) return;
-          if (Number.isFinite(msg.liveHeadSec)) {
-            this._latestLiveStreamSec = Math.max(this._latestLiveStreamSec || 0, msg.liveHeadSec);
-          }
-          if (!Number.isFinite(this._frontendOrigin) && Number.isFinite(msg.playbackAnchorSec)) {
+          if (this._initialStreamSec === null && Number.isFinite(msg.playbackAnchorSec)) {
             this._subtitleDisplaySec = Math.max(this._subtitleDisplaySec || 0, msg.playbackAnchorSec);
           }
           this._upsertSubtitles(msg.type === 'subtitle_snapshot' ? msg.segments : [msg.segment]);
@@ -1393,8 +1408,6 @@ Page({
     this._segments = [];
     this._subtitlePool = new Map();
     this._subtitleDisplaySec = 0;
-    this._frontendOrigin = null;
-    this._frontendWallStartMs = 0;
     this._visibleCount = 0;
     this._lastVisTailKey = '';
     this._cachePlayIdx = null;
@@ -1428,7 +1441,7 @@ Page({
     const gen = ++this._gen;
 
     const stItem = this.data.stations.find((s) => s.station === station);
-    this._resetSubtitles('正在连接频道...');
+    this._resetSubtitles();
     this._wantPlay = true;
     this._isPaused = false;
     this.setData({
@@ -1465,12 +1478,12 @@ Page({
       this.sid = info.sid;
       this.segmentBaseUrl = info.segmentBaseUrl;
       this._subtitleDisplaySec = Number(info.playbackAnchorSec) || 0;
-      this._latestLiveStreamSec = Number(info.liveHeadSec) || 0;
+      this._updateLiveHead(Number(info.liveHeadSec));
       this._upsertSubtitles(info.subtitles);
 
-      const wsReady = this._connectWs(info.wsUrl, token);
-      const firstSeg = this._fetchSegment(gen, true);
-      const [seg] = await Promise.all([firstSeg, wsReady]);
+      await this._connectWs(info.wsUrl, token);
+      if (this._token !== token) return;
+      const seg = await this._fetchSegment(gen, true);
       if (this._token !== token) return;
 
       if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
@@ -1527,8 +1540,6 @@ Page({
     this._segments = [];
     this._subtitlePool = new Map();
     this._subtitleDisplaySec = 0;
-    this._frontendOrigin = null;
-    this._frontendWallStartMs = 0;
     this._audioCache = [];
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;

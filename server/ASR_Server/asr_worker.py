@@ -219,7 +219,7 @@ class StreamSession:
             self.committed = max(self.committed, win_end)
             return self._result(win_end, self.assembler.flush(), skipped="silence")
 
-        raw = engine.transcribe_array(window, max_new_tokens=96, station=self.station)
+        raw = engine.transcribe_array(window, max_new_tokens=96, station=self.station, stream_id=self.stream_id)
         self.last_step_end = win_end
         infer_ms = raw["inferMs"]
         queue_wait_ms = raw.get("queueWaitMs", 0)
@@ -283,7 +283,10 @@ class WhisperCudaEngine:
             job = self.fifo_queue.get()
             try:
                 queue_wait_ms = int((time.perf_counter() - job["enqueuedAt"]) * 1000)
-                job["result"] = self._infer_on_gpu(job["audio"], job["max_new_tokens"])
+                if job["stream_id"] and job["stream_id"] not in self.sessions:
+                    job["result"] = {"text": "", "words": [], "inferMs": 0}
+                else:
+                    job["result"] = self._infer_on_gpu(job["audio"], job["max_new_tokens"])
                 job["result"]["queueWaitMs"] = queue_wait_ms
                 self.queue_wait_times = (self.queue_wait_times + [queue_wait_ms])[-50:]
             except Exception as exc:
@@ -362,8 +365,8 @@ class WhisperCudaEngine:
             ]
         return {"text": text, "words": words, "inferMs": infer_ms, "audioSec": r3(dur), "backend": "cuda", "device": self.device, "deviceName": self.device_name, "model": self.model_id}
 
-    def transcribe_array(self, audio_f32, max_new_tokens=220, station=""):
-        job = {"audio": audio_f32, "max_new_tokens": max_new_tokens, "station": station, "done": threading.Event(), "result": None, "error": None, "enqueuedAt": time.perf_counter()}
+    def transcribe_array(self, audio_f32, max_new_tokens=220, station="", stream_id=""):
+        job = {"audio": audio_f32, "max_new_tokens": max_new_tokens, "station": station, "stream_id": stream_id, "done": threading.Event(), "result": None, "error": None, "enqueuedAt": time.perf_counter()}
         self.fifo_queue.put(job)
         job["done"].wait()
         if job["error"] is not None:

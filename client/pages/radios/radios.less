@@ -278,6 +278,11 @@
                   overflow: hidden;
 
                   .subtitle-loading {
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    z-index: 3;
+                    pointer-events: none;
                     width: 100%;
                     height: 100%;
                     display: flex;
@@ -335,6 +340,12 @@
                         &.is-focused {
                           color: #FFFFFF;
                           transform: scale(1);
+                        }
+
+                        &.subtitle-waiting {
+                          color: #BDBDBD;
+                          font-size: 26rpx;
+                          transform: none;
                         }
 
                         .subtitle-token {
