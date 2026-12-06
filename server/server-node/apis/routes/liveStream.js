@@ -3,14 +3,23 @@ const { WebSocketServer } = require('ws');
 const { getConfig } = require('../../config/configLoader');
 const { resolveStation, listStations } = require('../../modules/liveStream/stations');
 const hub = require('../../modules/liveStream/LiveStreamHub');
+const { lookupFrenchTerm } = require('../../modules/liveStream/dictionaryService');
 
 const MIN_DELAY_SEC = hub.MIN_DELAY_SEC || 3;
 const MAX_BUFFER_SEC = hub.MAX_BUFFER_SEC || 300;
 const router = express.Router();
 
 const getBase = (req) => {
-    try { const b = getConfig('public.BASE_URL'); if (b) return b.replace(/\/+$/, ''); } catch (_) { }
-    return `${req.protocol || 'http'}://${req.get('host') || '127.0.0.1:3000'}`;
+    const reqHost = req.get('host');
+    try {
+        const b = getConfig('public.BASE_URL');
+        if (b) {
+            const clean = b.replace(/\/+$/, '');
+            const isLocalCfg = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(clean);
+            if (!isLocalCfg || !reqHost) return clean;
+        }
+    } catch (_) { }
+    return `${req.protocol || 'http'}://${reqHost || '127.0.0.1:3000'}`;
 };
 
 const clampOffset = (v) => {
@@ -118,6 +127,21 @@ router.post('/stop', (req, res) => {
 
 router.delete('/session/:sid', (req, res) => {
     res.json({ ok: true, removed: hub.removeSession(req.params.sid) });
+});
+
+router.get('/dict', async (req, res) => {
+    const word = String(req.query.word || '').trim();
+    const lookup = String(req.query.lookup || word).trim();
+    const isPhrase = req.query.isPhrase === '1' || req.query.isPhrase === 'true';
+    const context = String(req.query.context || '').trim();
+    if (!lookup) return res.status(400).json({ error: 'missing word' });
+
+    try {
+        const result = await lookupFrenchTerm({ word, lookup, isPhrase, context });
+        return res.json(result);
+    } catch (err) {
+        return res.status(500).json({ error: (err && err.message) || 'dict lookup failed' });
+    }
 });
 
 function attachLiveStreamWebSocket(httpServer) {

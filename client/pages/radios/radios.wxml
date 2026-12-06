@@ -11,20 +11,20 @@
   <view class="main">
     <movable-area class="movable-area-class">
       <movable-view bindchange="handleMovableViewChange" class="movable-view-class" direction="vertical" inertia="true" style="{{'height: ' + (stations.length * 75 + 25) + 'vh;'}}" friction="4" y="{{moveY}}">
-        <view class="radio-card {{pageMounted ? 'card-enter' : 'card-enter-wait'}}" wx:for="{{stations}}" wx:key="id" style="{{'box-shadow: 0 0 10px 5px '+item.shadow_color+'80; background-color: '+item.color+'C2; animation-delay: '+(350 + index * 200)+'ms;'}}">
+        <view class="radio-card {{pageMounted ? 'card-enter' : 'card-enter-wait'}} {{activeStation === item.station ? 'is-expanded' : ''}}" wx:for="{{stations}}" wx:key="id" style="{{'box-shadow: 0 0 10px 5px '+item.shadow_color+'80; background-color: '+item.color+'C2; animation-delay: '+(350 + index * 200)+'ms;'}}">
           <block wx:if="{{activeStation === item.station && isPlaying}}">
             <view class="card-ripple ripple-1" style="{{'border-color: ' + item.color + ';'}}"></view>
             <view class="card-ripple ripple-2" style="{{'border-color: ' + item.color + ';'}}"></view>
           </block>
 
           <view class="shadow-border"></view>
-          <view class="poster-container" style="{{activeStation === item.station ? 'top: 6%;' : ''}}">
+          <view class="poster-container" style="{{activeStation === item.station ? 'top: 5%;' : ''}}">
             <image mode="scaleToFill" class="poster" src="{{'/src/posters/' + item.station + '.png'}}"></image>
           </view>
 
           <view
             class="controlor-container {{instantPanelReset ? 'no-transition' : ''}}"
-            style="{{activeStation === item.station ? (rewindDisplaySec > 0 ? 'bottom: 16rpx; width: 95%; height: 486rpx; border-radius: 72rpx;' : 'bottom: 72rpx; width: 95%; height: 430rpx; border-radius: 72rpx;') : ''}}"
+            style="{{activeStation === item.station ? (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 576rpx; border-radius: 64rpx;' : 'bottom: 36rpx; width: 95%; height: 520rpx; border-radius: 64rpx;') : ''}}"
           >
             <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
               <text>écouter</text>
@@ -37,6 +37,7 @@
                     <text wx:if="{{isBuffering}}">连接中...</text>
                     <text wx:elif="{{isPlaying && rewindDisplaySec <= 0}}">DIRECT</text>
                     <text wx:elif="{{isPlaying}}">-{{rewindDisplaySec}}s</text>
+                    <text wx:elif="{{rewindDisplaySec > 0}}">EN PAUSE -{{rewindDisplaySec}}s</text>
                     <text wx:else>EN PAUSE</text>
                   </view>
                   <view class="header-right">
@@ -45,17 +46,51 @@
                   </view>
                 </view>
 
-                <view class="subtitles">
-                  <view class="subtitle-loading" wx:if="{{subtitleState !== 'ready'}}">
+                <view
+                  class="subtitles"
+                  catch:touchstart="onSubTouchStart"
+                  catch:touchmove="onSubTouchMove"
+                  catch:touchend="onSubTouchEnd"
+                  catch:touchcancel="onSubTouchEnd"
+                >
+                  <view class="subtitle-loading" wx:if="{{subtitleState !== 'ready' || subtitleList.length === 0}}">
                     <text class="loading-text">{{subtitleStatusText}}</text>
                   </view>
                   <block wx:else>
-                    <view class="subtitle-prev" wx:if="{{prevSubtitleText}}">{{prevSubtitleText}}</view>
-                    <view class="subtitle-current">
-                      <block wx:if="{{currentTokens.length > 0}}">
-                        <block wx:for="{{currentTokens}}" wx:key="index" wx:for-item="group" wx:for-index="gIdx"><text class="subtitle-token {{gIdx === selectedTokenIdx ? 'token-selected' : ''}} {{group.length > 1 ? 'token-phrase' : ''}}" catch:tap="handleTokenTap" data-gidx="{{gIdx}}"><text wx:for="{{group}}" wx:key="wIdx" wx:for-item="w" wx:for-index="iIdx" class="subtitle-word {{w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')}}">{{w.word}}{{iIdx < group.length - 1 ? ' ' : ''}}</text></text><text> </text></block>
-                      </block>
-                      <text wx:else class="subtitle-line-active">{{currentSubtitleText}}</text>
+                    <view class="sub-align-bar {{(subDragging || showJumpBtn) ? 'visible' : ''}}"></view>
+                    <view class="subtitle-viewport">
+                      <view
+                        class="subtitle-track {{subAnimate ? 'is-animating' : ''}}"
+                        style="{{'transform: translate3d(0, ' + subScrollY + 'px, 0);'}}"
+                      >
+                        <view
+                          wx:for="{{subtitleList}}"
+                          wx:key="seq"
+                          wx:for-item="sub"
+                          wx:for-index="sIdx"
+                          class="sub-item {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? 'is-focused' : ''}}"
+                        >
+                          <view
+                            wx:for="{{sub.tokens}}"
+                            wx:key="index"
+                            wx:for-item="group"
+                            wx:for-index="gIdx"
+                            class="subtitle-token {{(sIdx === selectedSubIdx && gIdx === selectedTokenIdx) ? 'token-selected' : ''}} {{group.length > 1 ? 'token-phrase' : ''}}"
+                            bind:touchstart="onTokenTouchStart"
+                            bind:touchend="onTokenTouchEnd"
+                            data-sidx="{{sIdx}}"
+                            data-gidx="{{gIdx}}"
+                          ><text wx:for="{{group}}" wx:key="wIdx" wx:for-item="w" wx:for-index="iIdx" class="subtitle-word {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? (sIdx === activeSubIdx ? (w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')) : 'word-upcoming') : 'word-idle'}}">{{w.word}}{{iIdx < group.length - 1 ? ' ' : ''}}</text></view>
+                        </view>
+                      </view>
+                    </view>
+                    <view
+                      class="sub-jump-btn {{canJumpSnapped ? '' : 'disabled'}}"
+                      wx:if="{{showJumpBtn && snappedIdx >= 0}}"
+                      catch:touchstart="noop"
+                      catch:touchend="handleJumpToSubtitle"
+                    >
+                      <image src="{{canJumpSnapped ? '/src/跳转播放.svg' : '/src/不能跳转播放.svg'}}" mode="aspectFit" />
                     </view>
                   </block>
                 </view>
@@ -119,21 +154,47 @@
       <view class="dict-title-row">
         <text class="dict-word">{{dictWord}}</text>
         <text class="dict-tag" wx:if="{{dictIsPhrase}}">词组</text>
+        <text class="dict-meta-tag" wx:if="{{dictPos || dictGender}}">{{dictPos}}{{dictPos && dictGender ? ' · ' : ''}}{{dictGender}}</text>
       </view>
       <view class="dict-close" catch:tap="handleCloseDict">✕</view>
     </view>
-    <view class="dict-lookup-sub" wx:if="{{dictLookup && dictLookup !== dictWord}}">
-      <text>检索词条：{{dictLookup}}</text>
+
+    <view class="dict-sub-meta" wx:if="{{dictIpa || dictLemma || (dictLookup && dictLookup !== dictWord)}}">
+      <text class="dict-ipa" wx:if="{{dictIpa}}">{{dictIpa}}</text>
+      <text class="dict-lemma" wx:if="{{dictLemma}}">原形：{{dictLemma}}</text>
+      <text class="dict-lookup-sub" wx:if="{{!dictLemma && dictLookup && dictLookup !== dictWord}}">词条：{{dictLookup}}</text>
     </view>
-    <view class="dict-context" wx:if="{{dictContext}}">
-      <text class="dict-context-label">原句语境</text>
-      <text class="dict-context-text">{{dictContext}}</text>
-    </view>
-    <view class="dict-body">
-      <view class="dict-placeholder">
-        <text class="dict-placeholder-title">词典释义区（待接入词典 API）</text>
-        <text class="dict-placeholder-desc">点击空白处或向下滑动即可关闭并继续收听</text>
+
+    <scroll-view class="dict-scroll" scroll-y="true">
+      <view class="dict-loading-box" wx:if="{{dictLoading}}">
+        <text class="dict-loading-text">查询中...</text>
       </view>
-    </view>
+
+      <block wx:else>
+        <view class="dict-section" wx:if="{{dictDefs.length > 0}}">
+          <text class="dict-section-label">法语词典释义</text>
+          <view class="dict-def-item" wx:for="{{dictDefs}}" wx:key="index">
+            <text class="dict-def-num">{{index + 1}}.</text>
+            <view class="dict-def-content">
+              <text class="dict-def-text">{{item.fr}}</text>
+              <text class="dict-def-zh" wx:if="{{item.zh}}">{{item.zh}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="dict-section dict-zh-box">
+          <text class="dict-section-label">中文解释</text>
+          <text class="dict-zh-main" wx:if="{{dictZh}}">{{dictZh}}</text>
+          <text class="dict-hint-text" wx:elif="{{dictHint}}">{{dictHint}}</text>
+          <text class="dict-hint-text" wx:else>暂无中文释义</text>
+        </view>
+
+        <view class="dict-context" wx:if="{{dictContext}}">
+          <text class="dict-context-label">原句语境</text>
+          <text class="dict-context-text">{{dictContext}}</text>
+          <text class="dict-context-zh" wx:if="{{dictContextZh}}">{{dictContextZh}}</text>
+        </view>
+      </block>
+    </scroll-view>
   </view>
 </page-container>

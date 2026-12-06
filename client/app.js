@@ -1,4 +1,5 @@
 // app.js
+const { API_BASE } = require('./config');
 App({
   onLaunch() {
     // 展示本地存储能力
@@ -74,7 +75,7 @@ App({
       const data = { last_position, subtitle_cursor, segment_json, completed_times, completed, played_segments_sec, total_listened_pourcentage, wechat_openid, podcast_url };
       console.log('这是首次播放，需要记录新的数据');
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/record',
+        url: `${API_BASE}/poadcast/record`,
         method: 'POST',
         data,
         success: function (res) {
@@ -97,7 +98,7 @@ App({
     // 异步地发起一个listening_statistics记录
     console.log("listening_statistics", app.globalData.listening_statistics)
     wx.request({
-      url: 'http://127.0.0.1:3000/poadcast/saveDailyListening',
+      url: `${API_BASE}/poadcast/saveDailyListening`,
       method: 'POST',
       data: {
         'wechat_openid': app.globalData.userInfo.openid,
@@ -120,7 +121,7 @@ App({
       const podcast_url = app.globalData.currentPodcast.url; // 这个要在后端去寻找podcast_archive表的数据，因为这里的id可能是每日推荐表的id，而我们要的是播客archive表的id
       const data = { last_position, subtitle_cursor, segment_json, completed_times, completed, played_segments_sec, total_listened_pourcentage, wechat_openid, podcast_url };
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/record',
+        url: `${API_BASE}/poadcast/record`,
         method: 'POST',
         data,
         success: function (res) {
@@ -141,7 +142,7 @@ App({
     const app = getApp();
     return new Promise((resolve, reject) => {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/fetchLogs?wechat_openid=' + app.globalData.userInfo.openid + '&podcast_url=' + app.globalData.currentPodcast.url,
+        url: `${API_BASE}/poadcast/fetchLogs?wechat_openid=` + app.globalData.userInfo.openid + '&podcast_url=' + app.globalData.currentPodcast.url,
         method: 'GET',
         success: function (res) {
           if (res.statusCode === 200) {

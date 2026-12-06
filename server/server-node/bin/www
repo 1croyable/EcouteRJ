@@ -10,6 +10,7 @@ var debug = require('debug')('server:server');
 var http = require('http');
 const { getConfig } = require('../config/configLoader')
 const { attachLiveStreamWebSocket } = require('../apis/routes/liveStream')
+const asrManager = require('../modules/asr/asrManager')
 const fetchAllPodcasts = require('../utilities/dailyPodcastFetcher')
 // const { startCollectors } = require('../utilities/live')
 
@@ -30,6 +31,7 @@ app.set('port', port);
 
 var server = http.createServer(app);
 attachLiveStreamWebSocket(server);
+asrManager.ensureStarted().catch((err) => console.error('[ASR_Server] startup error:', err.message));
 
 /**
  * Listen on provided port, on all network interfaces.

@@ -11,6 +11,7 @@ db:
   user: ""
   password: ""
   database: ecouterj         # 数据库名称
+  dictDatabase: kaikki       # 词典独立数据库名称
   connectionLimit: 10  # 最大连接数
   queueLimit: 0        # 排队连接数限制
   waitForConnections: true # 是否等待可用连接
@@ -45,7 +46,19 @@ azure:
   AZURE_SPEECH_KEY: ""
   AZURE_SPEECH_REGION: eastus
   AZURE_STORAGE_SAS_TOKEN: ""
+  AZURE_TRANSLATOR_KEY: ""
+  AZURE_TRANSLATOR_REGION: francecentral
 
 public:
   BASE_URL: ""
   SOCKS_URL: ""
+
+asr:
+  BACKEND: auto
+  PYTHON_PATH: python
+  MODEL_ID: bofenghuang/whisper-large-v3-french
+  MODEL_DIR: ""
+  DEVICE: auto
+  WORKER_HOST: 127.0.0.1
+  WORKER_PORT: 3099
+  FFMPEG_PATH: ffmpeg

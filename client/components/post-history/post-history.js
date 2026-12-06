@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Component({
 
@@ -89,7 +90,7 @@ Component({
 
     showInfo() {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getPodcastArchive?type=1&podcast_url=' + this.properties.log.podcastMeta.url,
+        url: `${API_BASE}/poadcast/getPodcastArchive?type=1&podcast_url=` + this.properties.log.podcastMeta.url,
         method: 'GET',
         success: (res) => {
           this.triggerEvent("open-info-page", { podcastInfo: res.data.info, previewAudio: res.data.previewAudio, from: 'his' });
@@ -102,7 +103,7 @@ Component({
 
     showMoreAction() {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getPodcastArchive?type=2&podcast_url=' + this.properties.log.podcastMeta.url,
+        url: `${API_BASE}/poadcast/getPodcastArchive?type=2&podcast_url=` + this.properties.log.podcastMeta.url,
         method: 'GET',
         success: (res) => {
           this.triggerEvent("open-more-action", { podcastInfo: res.data.info });

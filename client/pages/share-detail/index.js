@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Page({
   data: {
@@ -32,7 +33,7 @@ Page({
   fetchPodcastInfo(pid) {
     return new Promise((resolve, reject) => {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getPodcastArchive?type=3&pid=' + pid,
+        url: `${API_BASE}/poadcast/getPodcastArchive?type=3&pid=` + pid,
         method: 'GET',
         success: (res) => {
           console.log(res.data)

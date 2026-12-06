@@ -75,6 +75,11 @@
   height: 68vh;
   border-radius: 90rpx;
   position: relative;
+  transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1), height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card.is-expanded {
+  width: 88vw;
+  height: 74vh;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card.card-enter-wait {
   opacity: 0;
@@ -170,7 +175,7 @@
   position: relative;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors {
-  width: 90%;
+  width: 95%;
   height: 88%;
   position: absolute;
   top: 50%;
@@ -181,7 +186,7 @@
   justify-content: space-between;
   align-items: center;
   box-sizing: border-box;
-  padding: 8rpx 4rpx;
+  padding: 8rpx 0;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header {
   width: 100%;
@@ -236,18 +241,16 @@
   text-align: center;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles {
-  width: 94%;
+  width: 100%;
   flex: 1;
-  min-height: 180rpx;
+  min-height: 256rpx;
   margin: 14rpx 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 14rpx;
+  position: relative;
   overflow: hidden;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-loading {
   width: 100%;
+  height: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -257,56 +260,130 @@
   color: #BDBDBD;
   letter-spacing: 2rpx;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-prev {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport {
+  position: relative;
+  z-index: 2;
   width: 100%;
-  font-size: 23rpx;
-  line-height: 32rpx;
-  color: #8E8E8E;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track {
   width: 100%;
-  font-size: 28rpx;
-  line-height: 42rpx;
-  color: #FFFFFF;
-  word-wrap: break-word;
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .subtitle-token {
-  display: inline;
-  padding: 2rpx 4rpx;
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track.is-animating {
+  transition: transform 0.4s ease-out;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item {
+  width: 100%;
+  height: 54rpx;
+  line-height: 54rpx;
+  box-sizing: border-box;
+  padding: 0 48rpx;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.36);
+  transform: scale(0.84);
+  transform-origin: center center;
+  transition: transform 0.35s ease-out, color 0.25s ease;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item.is-focused {
+  color: #FFFFFF;
+  transform: scale(1);
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .subtitle-token {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4rpx 3rpx;
+  margin: 0 3rpx;
   border-radius: 8rpx;
+  line-height: 32rpx;
   transition: background-color 0.15s ease;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .token-phrase {
-  border-bottom: 1rpx dotted rgba(255, 255, 255, 0.32);
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .token-phrase {
+  border-bottom: 1rpx dotted rgba(255, 255, 255, 0.3);
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .token-selected {
-  background-color: rgba(255, 152, 0, 0.28);
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .token-selected {
+  background-color: rgba(255, 152, 0, 0.32);
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .subtitle-word {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .subtitle-word {
   display: inline;
+  pointer-events: none;
+  white-space: pre;
   transition: color 0.12s ease;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .word-spoken {
-  color: #FFFFFF;
-}
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .word-active {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .word-spoken {
   color: #FF9800;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .word-active {
+  color: #FFA726;
   font-weight: 600;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .word-upcoming {
-  color: #9E9E9E;
-}
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-current .subtitle-line-active {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .word-upcoming {
   color: #FFFFFF;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item .word-idle {
+  color: rgba(255, 255, 255, 0.36);
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .sub-align-bar {
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 56rpx;
+  border-radius: 16rpx;
+  background: linear-gradient(to right, rgba(255, 171, 45, 0.04) 0%, rgba(239, 108, 0, 0.15) 50%, rgba(255, 171, 45, 0.06) 100%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .sub-align-bar.visible {
+  opacity: 1;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .sub-jump-btn {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 3;
+  right: 2rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42rpx;
+  height: 42rpx;
+  border-radius: 50%;
+  background-color: rgba(239, 108, 0, 0.24);
+  border: 1rpx solid rgba(255, 152, 0, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .sub-jump-btn image {
+  width: 24rpx;
+  height: 24rpx;
+  pointer-events: none;
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .sub-jump-btn.disabled {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  opacity: 0.6;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-controls {
   width: 100%;
-  height: 76rpx;
+  height: 82rpx;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -474,6 +551,14 @@
   background-color: rgba(239, 108, 0, 0.26);
   border: 1rpx solid rgba(255, 152, 0, 0.45);
 }
+.dict-sheet .dict-header .dict-title-row .dict-meta-tag {
+  font-size: 20rpx;
+  line-height: 32rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 16rpx;
+  color: rgba(255, 255, 255, 0.85);
+  background-color: rgba(255, 255, 255, 0.12);
+}
 .dict-sheet .dict-header .dict-close {
   width: 56rpx;
   height: 56rpx;
@@ -485,53 +570,113 @@
   text-align: center;
   flex-shrink: 0;
 }
-.dict-sheet .dict-lookup-sub {
-  margin-top: 10rpx;
+.dict-sheet .dict-sub-meta {
+  margin-top: 12rpx;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18rpx;
   font-size: 24rpx;
+}
+.dict-sheet .dict-sub-meta .dict-ipa {
+  color: rgba(255, 255, 255, 0.72);
+}
+.dict-sheet .dict-sub-meta .dict-lemma,
+.dict-sheet .dict-sub-meta .dict-lookup-sub {
   color: #FFB74D;
 }
-.dict-sheet .dict-context {
-  margin-top: 26rpx;
+.dict-sheet .dict-scroll {
+  margin-top: 22rpx;
+  max-height: 52vh;
+}
+.dict-sheet .dict-loading-box {
+  padding: 56rpx 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.dict-sheet .dict-loading-box .dict-loading-text {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.6);
+  letter-spacing: 2rpx;
+}
+.dict-sheet .dict-section {
+  margin-bottom: 22rpx;
   padding: 20rpx 24rpx;
   border-radius: 22rpx;
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.dict-sheet .dict-section .dict-section-label {
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.52);
+}
+.dict-sheet .dict-section .dict-def-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  margin-top: 4rpx;
+  font-size: 25rpx;
+  line-height: 36rpx;
+  color: rgba(255, 255, 255, 0.9);
+}
+.dict-sheet .dict-section .dict-def-item .dict-def-num {
+  color: #FFB74D;
+  flex-shrink: 0;
+}
+.dict-sheet .dict-section .dict-def-item .dict-def-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.dict-sheet .dict-section .dict-def-item .dict-def-content .dict-def-text {
+  color: rgba(255, 255, 255, 0.9);
+}
+.dict-sheet .dict-section .dict-def-item .dict-def-content .dict-def-zh {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: #FFCC80;
+}
+.dict-sheet .dict-zh-box {
+  background-color: rgba(239, 108, 0, 0.14);
+  border: 1rpx solid rgba(255, 152, 0, 0.28);
+}
+.dict-sheet .dict-zh-box .dict-zh-main {
+  font-size: 32rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  color: #FFFFFF;
+}
+.dict-sheet .dict-zh-box .dict-hint-text {
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: rgba(255, 255, 255, 0.62);
+}
+.dict-sheet .dict-context {
+  padding: 20rpx 24rpx;
+  border-radius: 22rpx;
+  background-color: rgba(255, 255, 255, 0.07);
   display: flex;
   flex-direction: column;
   gap: 8rpx;
 }
 .dict-sheet .dict-context .dict-context-label {
   font-size: 20rpx;
-  color: rgba(255, 255, 255, 0.56);
+  color: rgba(255, 255, 255, 0.52);
 }
 .dict-sheet .dict-context .dict-context-text {
-  font-size: 26rpx;
-  line-height: 38rpx;
+  font-size: 25rpx;
+  line-height: 36rpx;
   color: rgba(255, 255, 255, 0.9);
 }
-.dict-sheet .dict-body {
-  margin-top: 26rpx;
-  min-height: 180rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.dict-sheet .dict-body .dict-placeholder {
-  width: 100%;
-  padding: 36rpx 24rpx;
-  border-radius: 24rpx;
-  border: 1rpx dashed rgba(255, 255, 255, 0.18);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10rpx;
-}
-.dict-sheet .dict-body .dict-placeholder .dict-placeholder-title {
-  font-size: 26rpx;
-  color: rgba(255, 255, 255, 0.82);
-}
-.dict-sheet .dict-body .dict-placeholder .dict-placeholder-desc {
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.48);
+.dict-sheet .dict-context .dict-context-zh {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: #FFCC80;
 }
 @keyframes cadre-appear {
   0% {

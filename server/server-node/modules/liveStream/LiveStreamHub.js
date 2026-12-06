@@ -70,8 +70,21 @@ class StationChannel {
         this.running = true;
         this.audioCursorMs = 0;
         this.extractor.reset();
-        try { this.subtitleProvider.start(); } catch (_) { }
         this._connectUpstream(this.stationConfig.liveStream);
+    }
+
+    onWsChanged() {
+        let wsCount = 0;
+        for (const s of this.sessions) {
+            if (s.ws && s.ws.readyState === 1) wsCount += 1;
+        }
+        if (wsCount > 0 && this.running && !this.subtitleProvider.running) {
+            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 检测到稳定 WebSocket 连接，启动实时 ASR 转录`);
+            try { this.subtitleProvider.start(this.audioCursorMs); } catch (_) { }
+        } else if (wsCount === 0 && this.subtitleProvider.running) {
+            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 无活跃 WebSocket，暂停实时 ASR`);
+            try { this.subtitleProvider.stop(); } catch (_) { }
+        }
     }
 
     _connectUpstream(streamUrl) {
@@ -196,10 +209,15 @@ class StationChannel {
     }
 
     _onSubtitle(seg) {
-        this.segments.push(seg);
+        const existingIdx = this.segments.findIndex((x) => x.seq === seg.seq);
+        if (existingIdx !== -1) {
+            this.segments[existingIdx] = seg;
+        } else {
+            this.segments.push(seg);
+        }
         const minKeep = seg.streamEnd - SUBTITLE_KEEP_SEC;
         while (this.segments.length && this.segments[0].streamEnd < minKeep) this.segments.shift();
-        for (const s of this.sessions) s.pushSubtitle(seg);
+        for (const s of this.sessions) s.pushSubtitle(seg, existingIdx !== -1);
     }
 
     getSubtitlesFor(session, afterSeq = 0) {
@@ -262,12 +280,17 @@ class LiveSession {
         this.wsClosedAt = null;
         this.lastPushedSeq = 0;
         this.touch();
+        this.channel.onWsChanged();
         this.send({ type: 'status', status: this.channel.segments.length ? 'ready' : 'loading', message: '字幕加载中...' });
         this._replaySubtitles();
     }
 
     detachWs(ws) {
-        if (this.ws === ws) { this.ws = null; this.wsClosedAt = Date.now(); }
+        if (this.ws === ws) {
+            this.ws = null;
+            this.wsClosedAt = Date.now();
+            this.channel.onWsChanged();
+        }
     }
 
     updateAnchor(anchorSec, offsetSec, bufferedSec) {
@@ -284,11 +307,12 @@ class LiveSession {
         }
     }
 
-    pushSubtitle(seg) {
-        if (!this.ws || this.ws.readyState !== 1 || seg.seq <= this.lastPushedSeq) return;
+    pushSubtitle(seg, isUpdate = false) {
+        if (!this.ws || this.ws.readyState !== 1) return;
+        if (!isUpdate && seg.seq <= this.lastPushedSeq) return;
         if (seg.streamEnd < Math.max(0, this.playbackAnchorSec - 5)) return;
         this.send({ type: 'subtitle', segment: projectSegmentToPlayback(seg, this.playbackAnchorSec) });
-        this.lastPushedSeq = seg.seq;
+        if (seg.seq > this.lastPushedSeq) this.lastPushedSeq = seg.seq;
     }
 
     destroy() {

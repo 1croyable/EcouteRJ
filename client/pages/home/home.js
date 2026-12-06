@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Page({
   data: {
@@ -97,7 +98,7 @@ Page({
     wx.request({
       // url: "https://joiecomedy.fun:9002/poadcast/getDailyPoadcastRecommendation/",
       // url: "http://192.168.0.106:3000/poadcast/getDailyPoadcastRecommendation/",
-      url: "http://127.0.0.1:3000/poadcast/getDailyPoadcastRecommendation/",
+      url: `${API_BASE}/poadcast/getDailyPoadcastRecommendation/`,
       method: "GET",
       success(res) {
         if (res.data.status === "success") {
@@ -133,7 +134,7 @@ Page({
     // 根据博客信息查找完播次数
     const completed_times = await new Promise((resolve, reject) => {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/fetchLogs?wechat_openid=' + app.globalData.userInfo.openid + '&podcast_url=' + podcastInfo.url,
+        url: `${API_BASE}/poadcast/fetchLogs?wechat_openid=` + app.globalData.userInfo.openid + '&podcast_url=' + podcastInfo.url,
         method: 'GET',
         success: async (res) => {
           if (res.statusCode === 200) {
@@ -403,13 +404,13 @@ Page({
 
         // const streamUrl = `http://192.168.0.106:3000/poadcast/stream?${params}`;
         // const streamUrl = `https://joiecomedy.fun:9002/poadcast/stream?${params}`;
-        audioSrc = `http://127.0.0.1:3000/poadcast/stream?${params}`;
+        audioSrc = `${API_BASE}/poadcast/stream?${params}`;
 
         const res = await new Promise((resolve, reject) => {
           wx.request({
             // url: 'http://192.168.0.106:3000/poadcast/fetchSubtitles',
             // url: 'https://joiecomedy.fun:9002/poadcast/fetchSubtitles',
-            url: 'http://127.0.0.1:3000/poadcast/fetchSubtitles',
+            url: `${API_BASE}/poadcast/fetchSubtitles`,
             method: 'POST',
             data: {
               audioUrl: info.url,
@@ -575,7 +576,7 @@ Page({
       }
     } else if (type === "2") {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getPodcastArchive?type=1&podcast_url=' + info.url,
+        url: `${API_BASE}/poadcast/getPodcastArchive?type=1&podcast_url=` + info.url,
         method: 'GET',
         success: async (res) => {
           const podcastInfo = res.data.info;
@@ -594,7 +595,7 @@ Page({
   },
 
   fetchMetaByUrl(url) {
-    const reqUrl = `http://127.0.0.1:3000/poadcast/fetchSubtitles`;
+    const reqUrl = `${API_BASE}/poadcast/fetchSubtitles`;
     return new Promise((resolve, reject) => {
       wx.request({
         url: reqUrl,
@@ -617,7 +618,7 @@ Page({
   },
 
   downloadWithProgress(direct_url, onProgress) {
-    const streamUrl = `http://127.0.0.1:3000/poadcast/teleStream?direct_url=${encodeURIComponent(direct_url)}`;
+    const streamUrl = `${API_BASE}/poadcast/teleStream?direct_url=${encodeURIComponent(direct_url)}`;
 
     return new Promise((resolve, reject) => {
       const task = wx.downloadFile({

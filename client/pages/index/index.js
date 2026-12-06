@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Page({
   data: {
@@ -25,7 +26,7 @@ Page({
             wx.request({
               // url: "https://joiecomedy.fun:9002/user/userInfo",
               // url: "http://192.168.0.106:3000/user/userInfo",
-              url: "http://127.0.0.1:3000/user/login",
+              url: `${API_BASE}/user/login`,
               method: "POST",
               data: {
                 code: loginRes.code,

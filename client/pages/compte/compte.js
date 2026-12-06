@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Page({
 
@@ -36,7 +37,7 @@ Page({
     // 判断VIP是否到期
     const { vip_expires_at } = await new Promise((resolve, reject) => {
       wx.request({
-        url: 'http://127.0.0.1:3000/user/checkVip?wechat_openid=' + userInfo.openid,
+        url: `${API_BASE}/user/checkVip?wechat_openid=` + userInfo.openid,
         method: "GET",
         success(res) {
           resolve(res.data);
@@ -94,7 +95,7 @@ Page({
     const vip_expires_at = endOfDay.toISOString()
 
     wx.request({
-      url: 'http://127.0.0.1:3000/user/checkIn',
+      url: `${API_BASE}/user/checkIn`,
       method: 'POST',
       data: {
         wechat_openid: app.globalData.userInfo.openid,

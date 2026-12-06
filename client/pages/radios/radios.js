@@ -1,9 +1,11 @@
-// pages/radios/radios.js
 const app = getApp();
 
-const API_BASE = 'http://127.0.0.1:3000';
+const { API_BASE } = require('../../config');
 const MIN_DELAY_SEC = 3;
 const SEGMENT_SEC = 2;
+const MAX_CACHE_SEGMENTS = 900;
+const MAX_SUBTITLE_COUNT = 500;
+const SUB_RETURN_MS = 2000;
 
 const LEXICAL_ELISIONS = new Set([
   "aujourd'hui", "d'accord", "d'abord", "d'ailleurs",
@@ -17,17 +19,104 @@ const cleanSurface = (text) => String(text || '')
 const buildLookupTerm = (surface, isPhrase) => {
   const normalized = surface.replace(/[’‘]/g, "'");
   if (isPhrase) return normalized;
-  const lower = normalized.toLowerCase();
-  if (LEXICAL_ELISIONS.has(lower)) return normalized;
+  if (LEXICAL_ELISIONS.has(normalized.toLowerCase())) return normalized;
   return normalized.replace(/^(?:l|d|s|n|c|j|m|t|qu)'/i, '');
 };
 
-const round3 = (n) => Math.round(n * 1000) / 1000;
 const getHeader = (headers, key) => {
   if (!headers) return undefined;
   const k = Object.keys(headers).find((x) => x.toLowerCase() === key.toLowerCase());
   return k ? headers[k] : undefined;
 };
+
+const estimateWordPx = (word, fontPx) => {
+  let units = 0;
+  for (const ch of String(word || '')) {
+    if (/[iljtI1.,;:'’!|]/.test(ch)) units += 0.34;
+    else if (/[mwMW@%#]/.test(ch)) units += 0.84;
+    else if (/[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŒ]/.test(ch)) units += 0.68;
+    else if (ch === ' ') units += 0.28;
+    else units += 0.54;
+  }
+  return units * fontPx;
+};
+
+const estimateGroupPx = (group, fontPx, padPx) => {
+  let w = padPx;
+  for (let i = 0; i < group.length; i++) {
+    w += estimateWordPx(group[i].word, fontPx);
+    if (i < group.length - 1) w += 0.3 * fontPx;
+  }
+  return w;
+};
+
+const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
+  const words = Array.isArray(seg.words) ? seg.words : [];
+  const rawTokens = (Array.isArray(seg.tokens) && seg.tokens.length)
+    ? seg.tokens
+    : words.map((w, i) => [{ ...w, wIdx: i }]);
+
+  const tokenPadPx = 6 * rpxToPx;
+  const tokenGapPx = 6 * rpxToPx;
+  const groups = rawTokens.map((g) => g.map((w) => {
+    const src = (typeof w.streamStart === 'number') ? w : (words[w.wIdx] || {});
+    return {
+      word: w.word,
+      streamStart: typeof src.streamStart === 'number' ? src.streamStart : seg.streamStart,
+      streamEnd: typeof src.streamEnd === 'number' ? src.streamEnd : seg.streamEnd
+    };
+  }));
+
+  const packed = [];
+  let curGroups = [];
+  let curPx = 0;
+
+  for (const g of groups) {
+    const gPx = estimateGroupPx(g, fontPx, tokenPadPx);
+    const nextPx = curGroups.length ? (curPx + tokenGapPx + gPx) : gPx;
+    if (curGroups.length && nextPx > maxLinePx) {
+      packed.push(curGroups);
+      curGroups = [g];
+      curPx = gPx;
+    } else {
+      curGroups.push(g);
+      curPx = nextPx;
+    }
+  }
+  if (curGroups.length) packed.push(curGroups);
+
+  return packed.map((lineGroups, lineIdx) => {
+    const lineWords = [];
+    const lineTokens = lineGroups.map((g) => g.map((w) => {
+      const localIdx = lineWords.length;
+      lineWords.push({ word: w.word, streamStart: w.streamStart, streamEnd: w.streamEnd });
+      return { word: w.word, wIdx: localIdx };
+    }));
+    const firstW = lineWords[0];
+    const lastW = lineWords[lineWords.length - 1];
+    return {
+      id: `${seg.id}-L${lineIdx}`,
+      seq: `${seg.seq}-${lineIdx}`,
+      parentSeq: seg.seq,
+      streamStart: firstW ? firstW.streamStart : seg.streamStart,
+      streamEnd: lastW ? lastW.streamEnd : seg.streamEnd,
+      text: lineWords.map((w) => w.word).join(' '),
+      fullText: seg.text || '',
+      words: lineWords,
+      tokens: lineTokens
+    };
+  });
+};
+
+const toViewSubtitle = (line) => ({
+  id: line.id,
+  seq: line.seq,
+  streamStart: line.streamStart,
+  streamEnd: line.streamEnd,
+  text: line.text,
+  fullText: line.fullText,
+  tokens: line.tokens
+});
 
 Page({
   data: {
@@ -55,19 +144,35 @@ Page({
 
     subtitleState: 'loading',
     subtitleStatusText: '字幕加载中...',
-    prevSubtitleText: '',
-    currentSubtitleText: '',
-    currentWords: [],
-    currentTokens: [],
+    subtitleList: [],
+    activeSubIdx: -1,
     activeWordIndex: -1,
+    subScrollY: 0,
+    subAnimate: false,
+    subDragging: false,
+    snappedIdx: -1,
+    showJumpBtn: false,
+    canJumpSnapped: true,
+    selectedSubIdx: -1,
     selectedTokenIdx: -1,
 
     dictVisible: false,
+    dictLoading: false,
     dictWord: '',
     dictLookup: '',
     dictIsPhrase: false,
-    dictContext: ''
+    dictContext: '',
+    dictIpa: '',
+    dictPos: '',
+    dictGender: '',
+    dictLemma: '',
+    dictDefs: [],
+    dictZh: '',
+    dictContextZh: '',
+    dictHint: ''
   },
+
+  noop() { },
 
   formatDuration(sec) {
     const s = Math.max(0, Math.floor(sec || 0));
@@ -139,19 +244,134 @@ Page({
     this._sources = [];
   },
 
-  _getPlaySec() {
-    return (this._audioCtx && this._baseCtxTime !== null) ? Math.max(0, this._audioCtx.currentTime - this._baseCtxTime) : 0;
+  _decodeAudio(ctx, arrayBuffer) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ok = (buf) => {
+        if (settled) return;
+        settled = true;
+        if (!buf || buf.duration <= 0) return reject(new Error('empty buffer'));
+        resolve(buf);
+      };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err || new Error('decode failed'));
+      };
+      try {
+        const ret = ctx.decodeAudioData(arrayBuffer, ok, fail);
+        if (ret && typeof ret.then === 'function') ret.then(ok, fail);
+      } catch (err) { fail(err); }
+    });
+  },
+
+  _cacheAudioSegment(seg) {
+    if (!seg || !seg.rawBuffer || !seg.rawBuffer.byteLength) return;
+    if (seg.endSec > this._latestLiveStreamSec) this._latestLiveStreamSec = seg.endSec;
+
+    const list = this._audioCache;
+    if (seg.lastFrameId > 0 && list.some((x) => x.lastFrameId === seg.lastFrameId)) return;
+
+    const entry = {
+      startSec: seg.startSec,
+      endSec: seg.endSec,
+      lastFrameId: seg.lastFrameId,
+      arrayBuffer: seg.rawBuffer
+    };
+
+    if (!list.length || entry.startSec >= list[list.length - 1].startSec) {
+      list.push(entry);
+    } else {
+      const pos = list.findIndex((x) => x.startSec > entry.startSec);
+      if (pos === -1) list.push(entry);
+      else list.splice(pos, 0, entry);
+    }
+
+    while (list.length > MAX_CACHE_SEGMENTS) {
+      list.shift();
+      if (this._cachePlayIdx !== null && this._cachePlayIdx > 0) this._cachePlayIdx -= 1;
+    }
+  },
+
+  _findCachedSegmentIndex(targetStreamSec) {
+    const list = this._audioCache || [];
+    if (!list.length) return -1;
+    for (let i = 0; i < list.length; i++) {
+      if (targetStreamSec >= list[i].startSec - 0.05 && targetStreamSec < list[i].endSec - 0.05) {
+        return i;
+      }
+    }
+    if (targetStreamSec >= list[0].startSec - 0.6 && targetStreamSec < list[0].startSec) return 0;
+    const last = list.length - 1;
+    if (targetStreamSec >= list[last].startSec && targetStreamSec <= list[last].endSec + 1.5) return last;
+    return -1;
+  },
+
+  _isStreamSecPlayable(targetStreamSec) {
+    if (typeof targetStreamSec !== 'number' || Number.isNaN(targetStreamSec)) return false;
+    if (this._findCachedSegmentIndex(targetStreamSec) !== -1) return true;
+    const liveHead = this._getLiveHeadSec();
+    const serverEarliest = Math.max(0, liveHead - 295);
+    return liveHead > 0 && targetStreamSec >= serverEarliest && targetStreamSec <= liveHead + 2;
+  },
+
+  _getCurrentStreamSec() {
+    if (this._audioCtx && this._baseCtxTime !== null && this._playStreamOrigin !== null) {
+      return Math.max(0, this._playStreamOrigin + Math.max(0, this._audioCtx.currentTime - this._baseCtxTime));
+    }
+    return this._playStreamOrigin || 0;
+  },
+
+  _getLiveHeadSec() {
+    let head = this._latestLiveStreamSec || 0;
+    if (this._liveWallStartMs && this._liveBaseSec !== null) {
+      const wallEst = this._liveBaseSec + (Date.now() - this._liveWallStartMs) / 1000;
+      if (wallEst > head) head = wallEst;
+    }
+    return head;
+  },
+
+  _syncLiveLag() {
+    if (!this.sid || this._playStreamOrigin === null) return;
+
+    if (this._isPaused && this._pauseStartedAtMs) {
+      const pausedSec = (Date.now() - this._pauseStartedAtMs) / 1000;
+      const totalLag = (this._lagBaseSec || 0) + pausedSec;
+      const lagSec = totalLag >= 0.8 ? Math.min(300, Math.max(1, Math.round(totalLag))) : 0;
+      if (lagSec > 0) this._atLiveEdge = false;
+      const offsetSec = Math.max(MIN_DELAY_SEC, Math.min(300, MIN_DELAY_SEC + lagSec));
+      if (lagSec !== this.data.rewindDisplaySec || offsetSec !== this.data.offsetSec) {
+        this.setData({ rewindDisplaySec: lagSec, offsetSec });
+      }
+      return;
+    }
+
+    if (this._atLiveEdge) {
+      if (this.data.rewindDisplaySec !== 0 || this.data.offsetSec !== MIN_DELAY_SEC) {
+        this.setData({ rewindDisplaySec: 0, offsetSec: MIN_DELAY_SEC, atCacheStart: false });
+      }
+      return;
+    }
+
+    const lagSec = Math.max(0, Math.min(300, Math.round(this._lagBaseSec || 0)));
+    const offsetSec = Math.max(MIN_DELAY_SEC, Math.min(300, MIN_DELAY_SEC + lagSec));
+    if (lagSec !== this.data.rewindDisplaySec || offsetSec !== this.data.offsetSec) {
+      this.setData({ rewindDisplaySec: lagSec, offsetSec });
+    }
   },
 
   _startUiTicker() {
     clearInterval(this._uiTimer);
     this._uiTimer = setInterval(() => {
+      if (!this.sid) return;
+      this._syncLiveLag();
       if (!this.data.isPlaying || this._isPaused) return;
-      const t = this._getPlaySec();
-      const elapsedText = this.formatDuration(t);
+      const streamSec = this._getCurrentStreamSec();
+      const rel = Math.max(0, streamSec - (this._initialStreamSec || 0));
+      const elapsedText = this.formatDuration(rel);
       if (elapsedText !== this.data.elapsedText) this.setData({ elapsedText });
-      this._recordStats(t);
-      this._syncSubtitles(t);
+      this._recordStats(rel);
+      this._syncSubtitles(streamSec);
     }, 100);
   },
 
@@ -186,31 +406,23 @@ Page({
 
           const lastFrameId = Number(getHeader(res.header, 'x-segment-last-frame-id') || 0);
           const startSec = Number(getHeader(res.header, 'x-segment-start-sec') || 0);
+          const endSec = Number(getHeader(res.header, 'x-segment-end-sec') || (startSec + SEGMENT_SEC));
           const actualOffset = Number(getHeader(res.header, 'x-live-offset-sec') || this.data.offsetSec || MIN_DELAY_SEC);
           const discontinuous = getHeader(res.header, 'x-segment-discontinuous') === '1';
           const atCacheStart = getHeader(res.header, 'x-cache-at-start') === '1';
+          const rawBuffer = res.data.slice(0);
 
-          let settled = false;
-          const onDecoded = (buf) => {
-            if (settled) return;
-            settled = true;
+          this._decodeAudio(ctx, res.data).then((buf) => {
             this._fetching = false;
             if (gen !== this._gen || !this._wantPlay) return reject(new Error('stale'));
-            if (!buf || buf.duration <= 0) return reject(new Error('empty buffer'));
-            resolve({ buffer: buf, lastFrameId, startSec, actualOffset, discontinuous, atCacheStart });
-          };
-          const onErr = (err) => {
-            if (settled) return;
-            settled = true;
+            const seg = { buffer: buf, rawBuffer, lastFrameId, startSec, endSec, actualOffset, discontinuous, atCacheStart };
+            this._cacheAudioSegment(seg);
+            resolve(seg);
+          }).catch((err) => {
             this._fetching = false;
             if (lastFrameId > 0 && gen === this._gen) this._frameCursor = lastFrameId;
-            reject(err || new Error('decode failed'));
-          };
-
-          try {
-            const ret = ctx.decodeAudioData(res.data, onDecoded, onErr);
-            if (ret && typeof ret.then === 'function') ret.then(onDecoded, onErr);
-          } catch (err) { onErr(err); }
+            reject(err);
+          });
         },
         fail: (err) => {
           if (this._reqTask === task) this._reqTask = null;
@@ -222,26 +434,37 @@ Page({
     });
   },
 
-  _scheduleSegment(ctx, seg, isInitial) {
+  _scheduleSegment(ctx, seg, isInitial, trimOffset = 0) {
     if (ctx.state === 'suspended' && !this._isPaused && typeof ctx.resume === 'function') {
       try { ctx.resume(); } catch (_) { }
     }
+    const trim = Math.max(0, Math.min(trimOffset || 0, Math.max(0, seg.buffer.duration - 0.05)));
+    const playDur = Math.max(0.05, seg.buffer.duration - trim);
+
     const src = ctx.createBufferSource();
     src.buffer = seg.buffer;
     src.connect(ctx.destination);
 
     const now = ctx.currentTime;
+    const segStart = seg.startSec + trim;
+    const hasGap = !isInitial && this._lastScheduledEndSec !== null && Math.abs(segStart - this._lastScheduledEndSec) > 0.8;
+    const needResync = isInitial || seg.discontinuous || hasGap;
+
     let startAt = this._nextSched;
-    if (isInitial || startAt === 0 || startAt < now + 0.02) {
+    if (isInitial || startAt === 0 || startAt < now + 0.02 || hasGap) {
       startAt = now + 0.04;
-      if (this._baseCtxTime === null || isInitial || seg.discontinuous) {
-        this._baseCtxTime = startAt;
-        this._reprojectSubtitles(seg.startSec);
-      }
+    }
+    if (this._baseCtxTime === null || needResync) {
+      this._baseCtxTime = startAt;
+      this._playStreamOrigin = segStart;
+      if (this._initialStreamSec === null) this._initialStreamSec = seg.startSec;
     }
 
-    src.start(startAt);
-    this._nextSched = startAt + seg.buffer.duration;
+    if (trim > 0) src.start(startAt, trim);
+    else src.start(startAt);
+
+    this._nextSched = startAt + playDur;
+    this._lastScheduledEndSec = segStart + playDur;
     if (seg.lastFrameId > 0) this._frameCursor = seg.lastFrameId;
     this._sources.push(src);
     src.onended = () => {
@@ -250,14 +473,33 @@ Page({
       try { src.disconnect(); } catch (_) { }
     };
 
+    if (!isInitial && (seg.discontinuous || hasGap) && !this._silentJump) {
+      wx.showToast({ title: '缓存已滚动，已续接至最近音频', icon: 'none' });
+    }
+    this._silentJump = false;
+
+    if (!seg.fromLocalCache && seg.endSec > 0) {
+      if (this._liveBaseSec === null || seg.endSec > this._getLiveHeadSec()) {
+        this._liveBaseSec = Math.max(seg.endSec, seg.startSec + MIN_DELAY_SEC);
+        this._liveWallStartMs = Date.now();
+      }
+    }
+
     const patch = {};
-    if (isInitial || seg.discontinuous || this._syncOffsetOnNextSeg) {
+    if (needResync || this._syncOffsetOnNextSeg) {
       this._syncOffsetOnNextSeg = false;
-      const clampedOffset = Math.max(MIN_DELAY_SEC, Math.round(seg.actualOffset));
-      patch.offsetSec = clampedOffset;
-      patch.rewindDisplaySec = Math.max(0, clampedOffset - MIN_DELAY_SEC);
-      patch.atCacheStart = seg.atCacheStart;
-    } else if (this.data.atCacheStart !== seg.atCacheStart) {
+      if (this._atLiveEdge) {
+        this._lagBaseSec = 0;
+        patch.offsetSec = MIN_DELAY_SEC;
+        patch.rewindDisplaySec = 0;
+        patch.atCacheStart = false;
+      } else {
+        const lagSec = Math.max(1, Math.min(300, Math.round(this._lagBaseSec || 0)));
+        patch.offsetSec = Math.min(300, MIN_DELAY_SEC + lagSec);
+        patch.rewindDisplaySec = lagSec;
+        patch.atCacheStart = Boolean(seg.atCacheStart);
+      }
+    } else if (!this._atLiveEdge && seg.atCacheStart !== undefined && this.data.atCacheStart !== seg.atCacheStart) {
       patch.atCacheStart = seg.atCacheStart;
     }
     return patch;
@@ -273,6 +515,49 @@ Page({
       return;
     }
 
+    if (this._cachePlayIdx !== null && this._cachePlayIdx < this._audioCache.length) {
+      const idx = this._cachePlayIdx;
+      const entry = this._audioCache[idx];
+      const trim = this._cacheTrimSec || 0;
+      const isInitial = this._baseCtxTime === null;
+      this._cachePlayIdx = idx + 1;
+      this._cacheTrimSec = 0;
+      this._fetching = true;
+
+      this._decodeAudio(ctx, entry.arrayBuffer.slice(0)).then((buf) => {
+        this._fetching = false;
+        if (gen !== this._gen || !this._wantPlay || this._isPaused || this._audioCtx !== ctx) return;
+        const seg = {
+          buffer: buf,
+          lastFrameId: entry.lastFrameId,
+          startSec: entry.startSec,
+          endSec: entry.endSec,
+          fromLocalCache: true,
+          atCacheStart: idx === 0
+        };
+        const patch = this._scheduleSegment(ctx, seg, isInitial, trim);
+        if (!this.data.isPlaying || this.data.isBuffering || this.data.loading) {
+          patch.isPlaying = true;
+          patch.isBuffering = false;
+          patch.loading = false;
+          this._startUiTicker();
+        }
+        if (Object.keys(patch).length) this.setData(patch);
+        if (patch.isPlaying && this._subManual) this._scheduleSubAutoReturn();
+        this._syncSubtitles(this._getCurrentStreamSec());
+        if (this._cachePlayIdx >= this._audioCache.length) this._cachePlayIdx = null;
+        this._pumpNextSegment(gen);
+      }).catch((err) => {
+        this._fetching = false;
+        if (gen !== this._gen || !this._wantPlay || this._isPaused) return;
+        console.error('[live] 本地缓存解码失败', err);
+        this._cachePlayIdx = null;
+        this._pumpTimer = setTimeout(() => this._pumpNextSegment(gen), 300);
+      });
+      return;
+    }
+
+    this._cachePlayIdx = null;
     const isInitial = this._frameCursor === 0;
     this._fetchSegment(gen, isInitial).then((seg) => {
       if (gen !== this._gen || !this._wantPlay || this._isPaused || this._audioCtx !== ctx) return;
@@ -284,7 +569,8 @@ Page({
         this._startUiTicker();
       }
       if (Object.keys(patch).length) this.setData(patch);
-      this._syncSubtitles(this._getPlaySec());
+      if (patch.isPlaying && this._subManual) this._scheduleSubAutoReturn();
+      this._syncSubtitles(this._getCurrentStreamSec());
       this._pumpNextSegment(gen);
     }).catch((err) => {
       if (gen !== this._gen || !this._wantPlay || this._isPaused) return;
@@ -293,68 +579,339 @@ Page({
     });
   },
 
+  _clearSubReturnTimer() {
+    clearTimeout(this._subReturnTimer);
+    this._subReturnTimer = null;
+  },
+
+  _scheduleSubAutoReturn() {
+    this._clearSubReturnTimer();
+    if (!this._subManual || !this.data.isPlaying || this._isPaused || this.data.dictVisible) return;
+    this._subReturnTimer = setTimeout(() => {
+      this._subReturnTimer = null;
+      if (!this._subManual || this._subDragging || !this.data.isPlaying || this._isPaused || this.data.dictVisible) return;
+      this._returnSubToActive();
+    }, SUB_RETURN_MS);
+  },
+
+  _returnSubToActive() {
+    this._clearSubReturnTimer();
+    this._subManual = false;
+    const targetIdx = this.data.activeSubIdx >= 0
+      ? this.data.activeSubIdx
+      : Math.max(0, (this.data.subtitleList || []).length - 1);
+    const targetY = this._getSnapY(targetIdx);
+    this.setData({
+      subAnimate: true,
+      subScrollY: targetY,
+      snappedIdx: -1,
+      showJumpBtn: false
+    });
+  },
+
+  _getSnapY(idx) {
+    const centers = this._subCenters || [];
+    const boxH = this._subBoxH || 100;
+    if (!centers.length) return 0;
+    const clamped = Math.max(0, Math.min(centers.length - 1, idx));
+    return Math.round((boxH / 2) - centers[clamped]);
+  },
+
+  _findClosestSubIdx(scrollY) {
+    const centers = this._subCenters || [];
+    const boxH = this._subBoxH || 100;
+    if (!centers.length) return 0;
+    const targetCenter = (boxH / 2) - scrollY;
+    let best = 0, minDiff = Infinity;
+    for (let i = 0; i < centers.length; i++) {
+      const diff = Math.abs(centers[i] - targetCenter);
+      if (diff < minDiff) { minDiff = diff; best = i; }
+    }
+    return best;
+  },
+
+  _measureSubtitleLayout(afterMeasure) {
+    if (this._measurePending) {
+      if (afterMeasure) this._afterMeasureCb = afterMeasure;
+      return;
+    }
+    this._measurePending = true;
+    this._afterMeasureCb = afterMeasure || null;
+    const run = () => {
+      const q = wx.createSelectorQuery().in(this);
+      q.select('.subtitles').boundingClientRect();
+      q.select('.subtitle-track').boundingClientRect();
+      q.selectAll('.sub-item').boundingClientRect();
+      q.exec((res) => {
+        this._measurePending = false;
+        const cb = this._afterMeasureCb;
+        this._afterMeasureCb = null;
+        if (!res || !res[0] || !res[1] || !Array.isArray(res[2]) || !res[2].length) return;
+        const boxH = res[0].height || 100;
+        const trackTop = res[1].top;
+        const rects = res[2];
+        this._subBoxH = boxH;
+        this._subCenters = rects.map((r) => (r.top + r.height / 2) - trackTop);
+        if (typeof cb === 'function') cb();
+      });
+    };
+    if (typeof wx.nextTick === 'function') wx.nextTick(run);
+    else setTimeout(run, 20);
+  },
+
+  onTokenTouchStart(e) {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    this._tappedToken = {
+      sIdx: Number(e.currentTarget.dataset.sidx),
+      gIdx: Number(e.currentTarget.dataset.gidx),
+      x: t.clientX,
+      y: t.clientY,
+      at: Date.now()
+    };
+  },
+
+  onTokenTouchEnd(e) {
+    const info = this._tappedToken;
+    this._tappedToken = null;
+    if (!info || this._subDragging) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t && Math.hypot(t.clientX - info.x, t.clientY - info.y) >= 10) return;
+    this._openTokenDict(info.sIdx, info.gIdx);
+  },
+
+  onSubTouchStart(e) {
+    if (!this.data.subtitleList.length || !e.touches || !e.touches.length) return;
+    this._clearSubReturnTimer();
+    this._subTouchStartY = e.touches[0].clientY;
+    this._subStartScrollY = this.data.subScrollY;
+    this._subDragging = false;
+    this._lastSubMoveAt = 0;
+  },
+
+  onSubTouchMove(e) {
+    if (!this.data.subtitleList.length || !e.touches || !e.touches.length) return;
+    const delta = e.touches[0].clientY - this._subTouchStartY;
+    if (!this._subDragging) {
+      if (Math.abs(delta) < 6) return;
+      this._subDragging = true;
+      this._subManual = true;
+      this._tappedToken = null;
+      this.setData({ subAnimate: false, subDragging: true, showJumpBtn: false });
+    }
+
+    const centers = this._subCenters || [];
+    const lastIdx = Math.max(0, centers.length - 1);
+    const maxY = this._getSnapY(0);
+    const minY = this._getSnapY(lastIdx);
+
+    let newY = this._subStartScrollY + delta;
+    if (newY > maxY) newY = maxY + (newY - maxY) * 0.3;
+    else if (newY < minY) newY = minY + (newY - minY) * 0.3;
+
+    const now = Date.now();
+    if (now - this._lastSubMoveAt >= 16) {
+      this._lastSubMoveAt = now;
+      this.setData({
+        subScrollY: Math.round(newY),
+        snappedIdx: this._findClosestSubIdx(newY)
+      });
+    }
+  },
+
+  onSubTouchEnd() {
+    if (!this._subDragging) return;
+    this._subDragging = false;
+
+    const bestIdx = this._findClosestSubIdx(this.data.subScrollY);
+    const targetY = this._getSnapY(bestIdx);
+    const seg = this._segments[bestIdx];
+    const canJump = Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
+    this._subManual = true;
+
+    this.setData({
+      subDragging: false,
+      subAnimate: true,
+      subScrollY: targetY,
+      snappedIdx: bestIdx,
+      showJumpBtn: true,
+      canJumpSnapped: canJump
+    });
+
+    if (this.data.isPlaying && !this._isPaused && !this.data.dictVisible) {
+      this._scheduleSubAutoReturn();
+    }
+  },
+
+  handleJumpToSubtitle() {
+    const idx = this.data.snappedIdx;
+    const seg = this._segments[idx];
+    if (!seg || !this.sid) return;
+    if (!this._isStreamSecPlayable(seg.streamStart)) {
+      this.setData({ canJumpSnapped: false });
+      wx.showToast({ title: '该段音频已超出缓存范围', icon: 'none' });
+      return;
+    }
+    this._clearSubReturnTimer();
+    this._subManual = false;
+    this._rSubIdx = idx;
+    this._rWordIdx = -999;
+    this._silentJump = true;
+    this.setData({ showJumpBtn: false, snappedIdx: -1, activeSubIdx: idx });
+    this._jumpToStreamSec(seg.streamStart);
+  },
+
+  _jumpToStreamSec(targetStreamSec, instantReset = false) {
+    if (!this.segmentBaseUrl || !this.sid) return;
+    const cacheIdx = this._findCachedSegmentIndex(targetStreamSec);
+    if (cacheIdx !== -1) {
+      const entry = this._audioCache[cacheIdx];
+      let playIdx = cacheIdx;
+      let trimSec = Math.max(0, targetStreamSec - entry.startSec);
+      const segDur = Math.max(0.2, entry.endSec - entry.startSec);
+      if (trimSec >= segDur - 0.08 && cacheIdx + 1 < this._audioCache.length) {
+        playIdx = cacheIdx + 1;
+        trimSec = 0;
+      }
+
+      this._isPaused = false;
+      this._wantPlay = true;
+      this._pauseStartedAtMs = 0;
+      this._ensureAudioCtx();
+      this._clearAudioNodes();
+      this._gen = (this._gen || 0) + 1;
+      this._nextSched = 0;
+      this._baseCtxTime = null;
+      this._playStreamOrigin = null;
+      this._lastScheduledEndSec = null;
+      this._cachePlayIdx = playIdx;
+      this._cacheTrimSec = trimSec;
+      this._syncOffsetOnNextSeg = true;
+
+      const rawLag = Math.max(0, Math.round(this._getLiveHeadSec() - targetStreamSec - MIN_DELAY_SEC));
+      const rewindDisplaySec = rawLag <= 1 ? 0 : Math.min(300, rawLag);
+      this._atLiveEdge = rewindDisplaySec === 0;
+      this._lagBaseSec = rewindDisplaySec;
+      const estOffset = Math.min(300, MIN_DELAY_SEC + rewindDisplaySec);
+      const patch = {
+        offsetSec: estOffset,
+        rewindDisplaySec,
+        atCacheStart: playIdx === 0 && !this._atLiveEdge,
+        isBuffering: true,
+        isPlaying: false
+      };
+      if (instantReset) patch.instantPanelReset = true;
+      this.setData(patch);
+      if (instantReset) setTimeout(() => this.setData({ instantPanelReset: false }), 60);
+      this._pumpNextSegment(this._gen);
+      return;
+    }
+
+    const liveHead = this._getLiveHeadSec() || targetStreamSec;
+    const fallbackOffset = Math.max(MIN_DELAY_SEC, Math.round(liveHead - targetStreamSec));
+    this._seekToOffset(fallbackOffset, instantReset);
+  },
+
   _resetSubtitles(statusText = '字幕加载中...') {
+    this._clearSubReturnTimer();
     this._segments = [];
     this._segMap = {};
     this._lastSeq = 0;
-    this._anchorSec = 0;
-    this._rSegId = null;
+    this._subCenters = [];
+    this._subManual = false;
+    this._subDragging = false;
+    this._rSubIdx = -1;
     this._rWordIdx = -999;
-    this._rPrev = '';
     this.setData({
       subtitleState: 'loading',
       subtitleStatusText: statusText,
-      prevSubtitleText: '',
-      currentSubtitleText: '',
-      currentWords: [],
-      currentTokens: [],
+      subtitleList: [],
+      activeSubIdx: -1,
       activeWordIndex: -1,
+      subScrollY: 0,
+      subAnimate: false,
+      subDragging: false,
+      snappedIdx: -1,
+      showJumpBtn: false,
+      selectedSubIdx: -1,
       selectedTokenIdx: -1
     });
   },
 
-  _reprojectSubtitles(anchorSec) {
-    this._anchorSec = Number(anchorSec || 0);
-    const shiftWord = (w) => ({
-      ...w,
-      start: round3(w.streamStart - this._anchorSec),
-      end: round3(w.streamEnd - this._anchorSec)
-    });
-    for (const seg of this._segments) {
-      if (typeof seg.streamStart !== 'number') continue;
-      seg.start = round3(seg.streamStart - this._anchorSec);
-      seg.end = round3(seg.streamEnd - this._anchorSec);
-      if (Array.isArray(seg.words)) seg.words = seg.words.map(shiftWord);
-      if (Array.isArray(seg.tokens)) seg.tokens = seg.tokens.map((g) => g.map(shiftWord));
-    }
-    this._segments.sort((a, b) => a.start - b.start);
-    this._syncSubtitles(this._getPlaySec());
+  _getSubLineMetrics() {
+    const winW = this.windowWidth || 375;
+    const rpxToPx = winW / 750;
+    const availPx = winW * 0.88 * 0.95 * 0.95 - 96 * rpxToPx;
+    const fontPx = 24 * rpxToPx;
+    return { maxLinePx: Math.max(150, availPx * 0.92), fontPx, rpxToPx };
   },
 
   _upsertSubtitles(list) {
     if (!Array.isArray(list) || !list.length) return;
+    let added = false;
+    let rebuilt = false;
+    const patch = {};
+    let viewLen = this.data.subtitleList.length;
+    const { maxLinePx, fontPx, rpxToPx } = this._getSubLineMetrics();
+
     for (const seg of list) {
       if (!seg || typeof seg.seq !== 'number') continue;
       if (seg.seq > this._lastSeq) this._lastSeq = seg.seq;
-      if (this._segMap[seg.seq]) Object.assign(this._segMap[seg.seq], seg);
-      else { this._segMap[seg.seq] = seg; this._segments.push(seg); }
+
+      if (this._segMap[seg.seq] === seg.text) continue;
+      const lines = splitSegmentToLines(seg, maxLinePx, fontPx, rpxToPx);
+      if (!lines.length) continue;
+
+      if (this._segMap[seg.seq] !== undefined) {
+        const firstIdx = this._segments.findIndex((x) => x.parentSeq === seg.seq);
+        const count = this._segments.filter((x) => x.parentSeq === seg.seq).length;
+        if (firstIdx !== -1) this._segments.splice(firstIdx, count, ...lines);
+        else this._segments.push(...lines);
+        rebuilt = true;
+      } else {
+        for (const line of lines) {
+          this._segments.push(line);
+          patch[`subtitleList[${viewLen}]`] = toViewSubtitle(line);
+          viewLen += 1;
+        }
+      }
+      this._segMap[seg.seq] = seg.text;
+      added = true;
     }
-    this._segments.sort((a, b) => a.start - b.start);
-    if (this._segments.length > 150) {
-      this._segments.splice(0, this._segments.length - 150).forEach((s) => delete this._segMap[s.seq]);
+
+    if (this._segments.length > MAX_SUBTITLE_COUNT || rebuilt) {
+      if (this._segments.length > MAX_SUBTITLE_COUNT) {
+        this._segments.splice(0, this._segments.length - MAX_SUBTITLE_COUNT);
+      }
+      this.setData({
+        subtitleState: 'ready',
+        subtitleList: this._segments.map(toViewSubtitle)
+      });
+    } else if (Object.keys(patch).length) {
+      if (this.data.subtitleState !== 'ready') patch.subtitleState = 'ready';
+      this.setData(patch);
     }
-    this._syncSubtitles(this._getPlaySec());
+
+    if (added) {
+      this._measureSubtitleLayout(() => {
+        if (!this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused) {
+          const idx = this.data.activeSubIdx >= 0 ? this.data.activeSubIdx : Math.max(0, this._segments.length - 1);
+          this.setData({ subAnimate: this._rSubIdx !== -1, subScrollY: this._getSnapY(idx) });
+        }
+      });
+    }
+    this._syncSubtitles(this._getCurrentStreamSec());
   },
 
-  _syncSubtitles(t) {
+  _syncSubtitles(streamSec) {
     const segs = this._segments;
     if (!segs.length) return;
 
-    let idx = segs.findIndex((s) => t >= s.start && t <= s.end);
+    let idx = segs.findIndex((s) => streamSec >= s.streamStart && streamSec <= s.streamEnd);
     if (idx === -1) {
-      const nextIdx = segs.findIndex((s) => s.start > t);
+      const nextIdx = segs.findIndex((s) => s.streamStart > streamSec);
       if (nextIdx === 0) {
-        if (segs[0].start - t > 1.2) return;
+        if (segs[0].streamStart - streamSec > 1.2) return;
         idx = 0;
       } else {
         idx = nextIdx === -1 ? segs.length - 1 : nextIdx - 1;
@@ -362,43 +919,45 @@ Page({
     }
 
     const cur = segs[idx];
-    const prevText = idx > 0 ? segs[idx - 1].text : '';
     const words = cur.words || [];
     let wIdx = -1;
     if (words.length) {
-      if (t > words[words.length - 1].end) wIdx = words.length;
-      else if (t >= words[0].start) {
-        wIdx = words.findIndex((w) => t >= w.start && t <= w.end);
+      if (streamSec > words[words.length - 1].streamEnd) wIdx = words.length;
+      else if (streamSec >= words[0].streamStart) {
+        wIdx = words.findIndex((w) => streamSec >= w.streamStart && streamSec <= w.streamEnd);
         if (wIdx === -1) {
-          const nw = words.findIndex((w) => w.start > t);
+          const nw = words.findIndex((w) => w.streamStart > streamSec);
           wIdx = nw === -1 ? words.length - 1 : Math.max(0, nw - 1);
         }
       }
     }
 
-    const segChg = this._rSegId !== cur.id || this.data.subtitleState !== 'ready';
-    if (!segChg && this._rWordIdx === wIdx && this._rPrev === prevText) return;
+    const subChg = this._rSubIdx !== idx || this.data.subtitleState !== 'ready';
+    if (!subChg && this._rWordIdx === wIdx) return;
 
     const patch = { activeWordIndex: wIdx };
-    if (segChg) {
-      const tokens = (Array.isArray(cur.tokens) && cur.tokens.length)
-        ? cur.tokens
-        : words.map((w, i) => [{ ...w, wIdx: i }]);
+    if (subChg) {
       patch.subtitleState = 'ready';
-      patch.currentSubtitleText = cur.text;
-      patch.currentWords = words;
-      patch.currentTokens = tokens;
-      patch.selectedTokenIdx = -1;
-      this._rSegId = cur.id;
+      patch.activeSubIdx = idx;
+      if (!this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused) {
+        if (this._subCenters && this._subCenters.length > idx) {
+          patch.subAnimate = this._rSubIdx !== -1;
+          patch.subScrollY = this._getSnapY(idx);
+        }
+      }
+      this._rSubIdx = idx;
     }
-    if (segChg || this._rPrev !== prevText) { patch.prevSubtitleText = prevText; this._rPrev = prevText; }
     this._rWordIdx = wIdx;
     this.setData(patch);
   },
 
   handleTokenTap(e) {
-    const gIdx = Number(e.currentTarget.dataset.gidx);
-    const group = (this.data.currentTokens || [])[gIdx];
+    this._openTokenDict(Number(e.currentTarget.dataset.sidx), Number(e.currentTarget.dataset.gidx));
+  },
+
+  _openTokenDict(sIdx, gIdx) {
+    const sub = (this.data.subtitleList || [])[sIdx];
+    const group = sub && (sub.tokens || [])[gIdx];
     if (!Array.isArray(group) || !group.length) return;
 
     const surface = cleanSurface(group.map((w) => w.word).join(' '));
@@ -406,24 +965,82 @@ Page({
     const isPhrase = group.length > 1;
     const lookup = buildLookupTerm(surface, isPhrase);
 
+    this._clearSubReturnTimer();
     if (!this.data.dictVisible) {
-      this._resumeAfterDict = Boolean(this.data.isPlaying);
+      this._resumeAfterDict = Boolean(this.data.isPlaying && !this._isPaused);
     }
     if (this.data.isPlaying) {
       this._isPaused = true;
       this._wantPlay = false;
-      clearInterval(this._uiTimer);
+      this._pauseStartedAtMs = Date.now();
       if (this._audioCtx) try { this._audioCtx.suspend(); } catch (_) { }
     }
+
+    const context = sub.fullText || sub.text || '';
+    const reqId = (this._dictReqSeq || 0) + 1;
+    this._dictReqSeq = reqId;
+    if (this._dictReqTask) { try { this._dictReqTask.abort(); } catch (_) { } this._dictReqTask = null; }
 
     this.setData({
       isPlaying: false,
       dictVisible: true,
+      dictLoading: true,
+      selectedSubIdx: sIdx,
       selectedTokenIdx: gIdx,
       dictWord: surface,
       dictLookup: lookup,
       dictIsPhrase: isPhrase,
-      dictContext: this.data.currentSubtitleText || ''
+      dictContext: context,
+      dictIpa: '',
+      dictPos: '',
+      dictGender: '',
+      dictLemma: '',
+      dictDefs: [],
+      dictZh: '',
+      dictContextZh: '',
+      dictHint: ''
+    });
+
+    this._dictReqTask = wx.request({
+      url: `${API_BASE}/live-stream/dict`,
+      method: 'GET',
+      data: {
+        word: surface,
+        lookup,
+        isPhrase: isPhrase ? '1' : '0',
+        context
+      },
+      timeout: 8000,
+      success: (res) => {
+        this._dictReqTask = null;
+        if (this._dictReqSeq !== reqId) return;
+        const d = (res.statusCode === 200 && res.data) ? res.data : {};
+        let hint = '';
+        if (!d.zhTranslation && d.translationConfigured === false) {
+          hint = '请在后端 .env 中配置 AZURE_TRANSLATOR_KEY 后即可显示中文释义';
+        } else if (!d.zhTranslation && d.translationError) {
+          hint = `翻译暂不可用：${d.translationError}`;
+        }
+        const defs = Array.isArray(d.definitions)
+          ? d.definitions
+          : (Array.isArray(d.frDefinitions) ? d.frDefinitions.map((fr) => ({ fr, zh: '' })) : []);
+        this.setData({
+          dictLoading: false,
+          dictIpa: d.ipa || '',
+          dictPos: d.pos || '',
+          dictGender: d.gender || '',
+          dictLemma: d.lemma || '',
+          dictDefs: defs,
+          dictZh: d.zhTranslation || '',
+          dictContextZh: d.contextZh || '',
+          dictHint: hint
+        });
+      },
+      fail: () => {
+        this._dictReqTask = null;
+        if (this._dictReqSeq !== reqId) return;
+        this.setData({ dictLoading: false, dictHint: '词典服务连接失败，请稍后重试' });
+      }
     });
   },
 
@@ -434,8 +1051,17 @@ Page({
   handleDictAfterLeave() {
     const shouldResume = this._resumeAfterDict && Boolean(this.sid);
     this._resumeAfterDict = false;
-    this.setData({ dictVisible: false, selectedTokenIdx: -1 });
+    this.setData({ dictVisible: false, selectedSubIdx: -1, selectedTokenIdx: -1 });
     if (shouldResume) {
+      if (this._pauseStartedAtMs) {
+        const pausedSec = (Date.now() - this._pauseStartedAtMs) / 1000;
+        const totalLag = (this._lagBaseSec || 0) + pausedSec;
+        if (totalLag >= 0.8) {
+          this._lagBaseSec = Math.min(300, Math.round(totalLag));
+          this._atLiveEdge = false;
+        }
+        this._pauseStartedAtMs = 0;
+      }
       this._isPaused = false;
       this._wantPlay = true;
       this._syncOffsetOnNextSeg = true;
@@ -443,6 +1069,7 @@ Page({
       this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
       if (this._sources.length > 0) this._startUiTicker();
       this._pumpNextSegment(this._gen);
+      if (this._subManual) this._scheduleSubAutoReturn();
     }
   },
 
@@ -466,7 +1093,6 @@ Page({
         try {
           const msg = JSON.parse(res.data);
           if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
-          else if (msg.type === 'anchor') this._reprojectSubtitles(msg.playbackAnchorSec);
           else if (msg.type === 'subtitle' && msg.segment) this._upsertSubtitles([msg.segment]);
         } catch (_) { }
       });
@@ -497,12 +1123,20 @@ Page({
 
     this._isPaused = false;
     this._wantPlay = true;
+    this._pauseStartedAtMs = 0;
+    this._lagBaseSec = rewindDisplaySec;
+    this._atLiveEdge = rewindDisplaySec === 0;
+    this._cachePlayIdx = null;
+    this._cacheTrimSec = 0;
     this._ensureAudioCtx();
     this._clearAudioNodes();
     this._gen = (this._gen || 0) + 1;
     this._frameCursor = 0;
     this._nextSched = 0;
     this._baseCtxTime = null;
+    this._playStreamOrigin = null;
+    this._lastScheduledEndSec = null;
+    this._silentJump = true;
 
     const patch = {
       offsetSec: clamped,
@@ -522,16 +1156,36 @@ Page({
 
   handleDernier5() {
     if (!this.sid || this.data.atCacheStart) return;
-    this._seekToOffset((this.data.offsetSec || MIN_DELAY_SEC) + 5);
+    this._clearSubReturnTimer();
+    this._subManual = false;
+    this.setData({ showJumpBtn: false, snappedIdx: -1 });
+    const targetSec = Math.max(0, this._getCurrentStreamSec() - 5);
+    if (this._findCachedSegmentIndex(targetSec) !== -1) {
+      this._jumpToStreamSec(targetSec);
+    } else {
+      this._seekToOffset((this.data.offsetSec || MIN_DELAY_SEC) + 5);
+    }
   },
 
   handleAvant5() {
     if (!this.sid || this.data.rewindDisplaySec <= 0) return;
-    this._seekToOffset(Math.max(MIN_DELAY_SEC, (this.data.offsetSec || MIN_DELAY_SEC) - 5));
+    this._clearSubReturnTimer();
+    this._subManual = false;
+    this.setData({ showJumpBtn: false, snappedIdx: -1 });
+    const liveEdge = Math.max(0, this._getLiveHeadSec() - MIN_DELAY_SEC);
+    const targetSec = Math.min(liveEdge, this._getCurrentStreamSec() + 5);
+    if (this._findCachedSegmentIndex(targetSec) !== -1 && targetSec < liveEdge - 1) {
+      this._jumpToStreamSec(targetSec);
+    } else {
+      this._seekToOffset(Math.max(MIN_DELAY_SEC, (this.data.offsetSec || MIN_DELAY_SEC) - 5));
+    }
   },
 
   retour() {
     if (!this.sid) return;
+    this._clearSubReturnTimer();
+    this._subManual = false;
+    this.setData({ showJumpBtn: false, snappedIdx: -1 });
     this._seekToOffset(MIN_DELAY_SEC, true);
   },
 
@@ -540,10 +1194,21 @@ Page({
     if (this.data.isPlaying) {
       this._isPaused = true;
       this._wantPlay = false;
-      clearInterval(this._uiTimer);
+      this._pauseStartedAtMs = Date.now();
+      this._clearSubReturnTimer();
       if (this._audioCtx) try { this._audioCtx.suspend(); } catch (_) { }
       this.setData({ isPlaying: false });
+      this._syncLiveLag();
     } else {
+      if (this._pauseStartedAtMs) {
+        const pausedSec = (Date.now() - this._pauseStartedAtMs) / 1000;
+        const totalLag = (this._lagBaseSec || 0) + pausedSec;
+        if (totalLag >= 0.8) {
+          this._lagBaseSec = Math.min(300, Math.round(totalLag));
+          this._atLiveEdge = false;
+        }
+        this._pauseStartedAtMs = 0;
+      }
       this._isPaused = false;
       this._wantPlay = true;
       this._syncOffsetOnNextSeg = true;
@@ -551,6 +1216,7 @@ Page({
       this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
       if (this._sources.length > 0) this._startUiTicker();
       this._pumpNextSegment(this._gen);
+      if (this._subManual) this._scheduleSubAutoReturn();
     }
   },
 
@@ -567,6 +1233,7 @@ Page({
     this._isPaused = false;
     this._resumeAfterDict = false;
     this._syncOffsetOnNextSeg = false;
+    this._clearSubReturnTimer();
     clearInterval(this._uiTimer);
     this._closeWs();
     this._destroyAudioCtx();
@@ -574,12 +1241,37 @@ Page({
     this._frameCursor = 0;
     this._nextSched = 0;
     this._baseCtxTime = null;
+    this._playStreamOrigin = null;
+    this._lastScheduledEndSec = null;
+    this._silentJump = false;
+    this._initialStreamSec = null;
+    this._latestLiveStreamSec = 0;
+    this._liveBaseSec = null;
+    this._liveWallStartMs = 0;
+    this._atLiveEdge = true;
+    this._lagBaseSec = 0;
+    this._pauseStartedAtMs = 0;
+    this._tappedToken = null;
+    this._audioCache = [];
+    this._cachePlayIdx = null;
+    this._cacheTrimSec = 0;
     this._expectedStation = '';
     this._recordStats(0, true);
 
+    if (this._dictReqTask) { try { this._dictReqTask.abort(); } catch (_) { } this._dictReqTask = null; }
+    this._dictReqSeq = (this._dictReqSeq || 0) + 1;
     const oldSid = this.sid;
     this.sid = this.segmentBaseUrl = null;
-    this.setData({ isPlaying: false, isBuffering: false, elapsedText: '00:00', dictVisible: false, selectedTokenIdx: -1 });
+    this.setData({
+      isPlaying: false,
+      isBuffering: false,
+      elapsedText: '00:00',
+      dictVisible: false,
+      selectedSubIdx: -1,
+      selectedTokenIdx: -1,
+      showJumpBtn: false,
+      snappedIdx: -1
+    });
     return (notify && oldSid) ? this._stopSession(oldSid) : Promise.resolve();
   },
 
@@ -652,7 +1344,20 @@ Page({
         subtitleStatusText: '字幕加载中...'
       });
       this._startUiTicker();
-      this._syncSubtitles(this._getPlaySec());
+      this._syncSubtitles(this._getCurrentStreamSec());
+      this._measureSubtitleLayout(() => {
+        if (!this._subManual && this.data.activeSubIdx >= 0) {
+          this.setData({ subAnimate: false, subScrollY: this._getSnapY(this.data.activeSubIdx) });
+        }
+      });
+      setTimeout(() => {
+        if (this._token !== token) return;
+        this._measureSubtitleLayout(() => {
+          if (!this._subManual && !this._subDragging && this.data.activeSubIdx >= 0) {
+            this.setData({ subAnimate: false, subScrollY: this._getSnapY(this.data.activeSubIdx) });
+          }
+        });
+      }, 420);
       this._pumpNextSegment(gen);
     } catch (err) {
       if (this._token !== token) return;
@@ -682,13 +1387,30 @@ Page({
   },
 
   onLoad() {
-    this.windowHeight = wx.getSystemInfoSync().windowHeight;
+    const sys = wx.getSystemInfoSync();
+    this.windowHeight = sys.windowHeight;
+    this.windowWidth = sys.windowWidth || 375;
     this._token = this._gen = 0;
     this._sources = [];
     this._segments = [];
     this._segMap = {};
+    this._audioCache = [];
+    this._subCenters = [];
+    this._cachePlayIdx = null;
+    this._cacheTrimSec = 0;
     this._frameCursor = this._nextSched = 0;
     this._baseCtxTime = null;
+    this._playStreamOrigin = null;
+    this._lastScheduledEndSec = null;
+    this._silentJump = false;
+    this._initialStreamSec = null;
+    this._latestLiveStreamSec = 0;
+    this._liveBaseSec = null;
+    this._liveWallStartMs = 0;
+    this._atLiveEdge = true;
+    this._lagBaseSec = 0;
+    this._pauseStartedAtMs = 0;
+    this._tappedToken = null;
     this._expectedStation = '';
     if (wx.setInnerAudioOption) wx.setInnerAudioOption({ obeyMuteSwitch: false });
   },

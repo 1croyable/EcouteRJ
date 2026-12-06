@@ -5,8 +5,14 @@ require('dotenv').config();
 
 class MysqlConnection {
     constructor(db = null){
-        this.pools = {}; // 其实就是在维护一个连接池对象，为每个database分配一个连接池
+        this.pools = {};
         this.createPool(db);
+        try {
+            const dictDb = getConfig('db.dictDatabase');
+            if (dictDb && dictDb !== getConfig('db.database')) {
+                this.createPool(dictDb);
+            }
+        } catch (_) { }
     }
 
     createPool(db = null) {

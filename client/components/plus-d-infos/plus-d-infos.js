@@ -1,4 +1,5 @@
 // components/plus-d-infos/plus-d-infos.js
+const { API_BASE } = require('../../config');
 Component({
   /**
    * 组件的属性列表
@@ -55,7 +56,7 @@ Component({
           `time=${start}`,
           `duration=${duration}`
         ].join('&');
-        const streamUrl = `http://127.0.0.1:3000/poadcast/stream?${params}`;
+        const streamUrl = `${API_BASE}/poadcast/stream?${params}`;
         // 创建本地播放器
         this.localAudio = wx.createInnerAudioContext();
         this.localAudio.autoplay = true;
@@ -262,7 +263,7 @@ Component({
     },
 
     fetchMetaByUrl(url) {
-      const reqUrl = `http://127.0.0.1:3000/poadcast/fetchSubtitles`;
+      const reqUrl = `${API_BASE}/poadcast/fetchSubtitles`;
       return new Promise((resolve, reject) => {
         wx.request({
           url: reqUrl,
@@ -285,7 +286,7 @@ Component({
     },
 
     downloadWithProgress(direct_url, onProgress) {
-      const streamUrl = `http://127.0.0.1:3000/poadcast/teleStream?direct_url=${encodeURIComponent(direct_url)}`;
+      const streamUrl = `${API_BASE}/poadcast/teleStream?direct_url=${encodeURIComponent(direct_url)}`;
 
       return new Promise((resolve, reject) => {
         const task = wx.downloadFile({

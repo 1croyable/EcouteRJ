@@ -1,4 +1,5 @@
 // components/play-board/play-board.js
+const { API_BASE } = require('../../config');
 Component({
   /**
    * 组件的属性列表
@@ -76,7 +77,7 @@ Component({
       wx.request({
         // url: 'http://192.168.0.106:3000/poadcast/fetchSubtitles',
         // url: 'https://joiecomedy.fun:9002/poadcast/fetchSubtitles',
-        url: 'http://127.0.0.1:3000/poadcast/fetchSubtitles',
+        url: `${API_BASE}/poadcast/fetchSubtitles`,
         method: 'POST',
         data: {
           audioUrl: that.data.currentPodcast.url,

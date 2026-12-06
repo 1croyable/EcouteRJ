@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Component({
 
@@ -53,7 +54,7 @@ Component({
 
     openPlusInfo() {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getPodcastArchive?type=1&podcast_url=' + this.properties.info.url,
+        url: `${API_BASE}/poadcast/getPodcastArchive?type=1&podcast_url=` + this.properties.info.url,
         method: 'GET',
         success: (res) => {
           this.triggerEvent("recOpenPlusInfo", { podcastInfo: res.data.info, previewAudio: res.data.previewAudio, from: 'rec' });

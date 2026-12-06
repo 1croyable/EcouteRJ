@@ -13,6 +13,7 @@ const healthCheckRouter = require('./apis/core/health-check');
 const userRouter = require('./apis/routes/user');
 const poadcastRouter = require('./apis/routes/poadcast');
 const { router: liveStreamRouter } = require('./apis/routes/liveStream');
+const asrRouter = require('./apis/routes/asr');
 
 const app = express();
 
@@ -38,6 +39,7 @@ app.use('/', healthCheckRouter);
 app.use('/user', userRouter);
 app.use('/poadcast', poadcastRouter);
 app.use('/live-stream', liveStreamRouter);
+app.use('/asr', asrRouter);
 
 app.use('/avatar', express.static(path.join(__dirname, 'public', 'avatar'), {
   setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache')

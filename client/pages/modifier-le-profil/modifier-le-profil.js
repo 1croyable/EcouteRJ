@@ -1,4 +1,5 @@
 const app = getApp();
+const { API_BASE } = require('../../config');
 
 Page({
   data: {
@@ -77,7 +78,7 @@ Page({
       if (avatar_base64) data.avatar_base64 = avatar_base64;
 
       wx.request({
-        url: 'http://127.0.0.1:3000/user/save-profile',
+        url: `${API_BASE}/user/save-profile`,
         method: 'POST',
         header: { 'content-type': 'application/json' },
         data,

@@ -1,7 +1,9 @@
 const yaml = require('js-yaml');
 const fs = require('fs');
 const path = require('path');
-require('dotenv').config();
+const dotenv = require('dotenv');
+const ENV_PATH = path.join(__dirname, '../.env');
+dotenv.config({ path: ENV_PATH });
 
 function resolveEnvVariables(config) {
     if (typeof config === 'string') {

@@ -1,10 +1,12 @@
+const DEFAULT_ASR_MODEL = process.env.ASR_MODEL_ID || 'bofenghuang/whisper-large-v3-french';
+
 const STATIONS = [
     {
         id: 1,
         station: 'FRANCEINFO',
         name: 'franceinfo',
         liveStream: 'https://icecast.radiofrance.fr/franceinfo-midfi.mp3?id=openapi',
-        model: process.env.MODEL_FRANCEINFO || 'whisper-fr-franceinfo',
+        model: process.env.MODEL_FRANCEINFO || DEFAULT_ASR_MODEL,
         language: 'fr'
     },
     {
@@ -12,7 +14,7 @@ const STATIONS = [
         station: 'FRANCEINTER',
         name: 'France Inter',
         liveStream: 'https://icecast.radiofrance.fr/franceinter-midfi.mp3?id=openapi',
-        model: process.env.MODEL_FRANCEINTER || 'whisper-fr-franceinter',
+        model: process.env.MODEL_FRANCEINTER || DEFAULT_ASR_MODEL,
         language: 'fr'
     },
     {
@@ -20,7 +22,7 @@ const STATIONS = [
         station: 'FRANCEMUSIQUE',
         name: 'France Musique',
         liveStream: 'https://icecast.radiofrance.fr/francemusique-midfi.mp3?id=openapi',
-        model: process.env.MODEL_FRANCEMUSIQUE || 'whisper-fr-francemusique',
+        model: process.env.MODEL_FRANCEMUSIQUE || DEFAULT_ASR_MODEL,
         language: 'fr'
     },
     {
@@ -28,7 +30,7 @@ const STATIONS = [
         station: 'FRANCECULTURE',
         name: 'France Culture',
         liveStream: 'https://icecast.radiofrance.fr/franceculture-lofi.mp3?id=openapi',
-        model: process.env.MODEL_FRANCECULTURE || 'whisper-fr-franceculture',
+        model: process.env.MODEL_FRANCECULTURE || DEFAULT_ASR_MODEL,
         language: 'fr'
     },
     {
@@ -36,7 +38,7 @@ const STATIONS = [
         station: 'MOUV',
         name: "Mouv'",
         liveStream: 'https://icecast.radiofrance.fr/mouv-midfi.mp3?id=openapi',
-        model: process.env.MODEL_MOUV || 'whisper-fr-mouv',
+        model: process.env.MODEL_MOUV || DEFAULT_ASR_MODEL,
         language: 'fr'
     },
     {
@@ -44,7 +46,7 @@ const STATIONS = [
         station: 'FIP',
         name: 'FIP',
         liveStream: 'https://icecast.radiofrance.fr/fip-midfi.mp3?id=openapi',
-        model: process.env.MODEL_FIP || 'whisper-fr-fip',
+        model: process.env.MODEL_FIP || DEFAULT_ASR_MODEL,
         language: 'fr'
     }
 ];

@@ -9,6 +9,12 @@ server/server-node/config/config.yaml
 # ===== Database dumps (contain user data) =====
 *.sql
 *.sql.gz
+db_exports/
+
+# ===== Local ASR weights & Python cache =====
+server/ASR_Server/models/
+server/ASR_Server/__pycache__/
+**/__pycache__/
 
 # ===== User uploads / runtime data =====
 server/server-node/public/avatar/

@@ -1,4 +1,5 @@
 import { createScopedThreejs } from 'threejs-miniprogram'
+const { API_BASE } = require('../../config');
 
 let THREE, renderer, scene, camera, canvas, loopId;
 
@@ -231,7 +232,7 @@ Page({
     const today = new Date();
     const data = await new Promise((resolve, reject) => {
       wx.request({
-        url: 'http://127.0.0.1:3000/poadcast/getStatistics?wechat_openid=' + app.globalData.userInfo.openid + '&clientToday=' + today.toISOString(),
+        url: `${API_BASE}/poadcast/getStatistics?wechat_openid=` + app.globalData.userInfo.openid + '&clientToday=' + today.toISOString(),
         method: "GET",
         success(res) {
           resolve(res.data);
