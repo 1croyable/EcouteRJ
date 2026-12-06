@@ -1,4 +1,4 @@
-const BACKEND_HOST = '127.0.0.1';
+const BACKEND_HOST = '192.168.3.7';
 const BACKEND_PORT = 3000;
 const USE_HTTPS = false;
 
