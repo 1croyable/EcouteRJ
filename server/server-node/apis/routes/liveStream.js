@@ -147,6 +147,10 @@ function attachLiveStreamWebSocket(httpServer) {
         const autoCreated = !session && Boolean(station);
         if (autoCreated) session = hub.createSession(station);
         if (!session) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); return socket.destroy(); }
+        const fromSec = Number(u.searchParams.get('fromStreamSec'));
+        if (u.searchParams.has('fromStreamSec') && Number.isFinite(fromSec) && fromSec >= 0) {
+            session.playbackAnchorSec = Math.max((session.joinedAtStreamMs || 0) / 1000, fromSec);
+        }
 
         wss.handleUpgrade(req, socket, head, (ws) => {
             session.attachWs(ws);

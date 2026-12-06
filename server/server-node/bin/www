@@ -1,78 +1,65 @@
 #!/usr/bin/env node
 
-/**
- * Module dependencies.
- */
+
 
 var app = require('../app');
-const cron = require("node-cron");
 var debug = require('debug')('server:server');
 var http = require('http');
 const { getConfig } = require('../config/configLoader')
 const { attachLiveStreamWebSocket } = require('../apis/routes/liveStream')
 const asrManager = require('../modules/asr/asrManager')
-const fetchAllPodcasts = require('../utilities/dailyPodcastFetcher')
-// const { startCollectors } = require('../utilities/live')
+const liveStreamHub = require('../modules/liveStream/LiveStreamHub')
 
-// await fetchAllPodcasts(); // 启动时拉取一次，便于调试
 
-// startCollectors();
 
-/**
- * Get port from environment and store in Express.
- */
+
+
+
+
 
 var port = normalizePort(getConfig('server.port'));
 app.set('port', port);
 
-/**
- * Create HTTP server.
- */
+
 
 var server = http.createServer(app);
 attachLiveStreamWebSocket(server);
 asrManager.ensureStarted().catch((err) => console.error('[ASR_Server] startup error:', err.message));
 
-/**
- * Listen on provided port, on all network interfaces.
- */
+
 
 server.listen(port);
 server.on('error', onError);
 server.on('listening', onListening);
 
-// 定时任务：获取播客内容
-// cron.schedule("0 2 * * *", () => {
-//   console.log("⏳ Running scheduled task: Fetching daily podcasts...");
-//   fetchAllPodcasts();
-// }, {
-//   scheduled: true,
-//   timezone: "Europe/Paris"
-// });
 
-/**
- * Normalize a port into a number, string, or false.
- */
+
+
+
+
+
+
+
+
+
 
 function normalizePort(val) {
   var port = parseInt(val, 10);
 
   if (isNaN(port)) {
-    // named pipe
+
     return val;
   }
 
   if (port >= 0) {
-    // port number
+
     return port;
   }
 
   return false;
 }
 
-/**
- * Event listener for HTTP server "error" event.
- */
+
 
 function onError(error) {
   if (error.syscall !== 'listen') {
@@ -83,7 +70,7 @@ function onError(error) {
     ? 'Pipe ' + port
     : 'Port ' + port;
 
-  // handle specific listen errors with friendly messages
+
   switch (error.code) {
     case 'EACCES':
       console.error(bind + ' requires elevated privileges');
@@ -98,14 +85,21 @@ function onError(error) {
   }
 }
 
-/**
- * Event listener for HTTP server "listening" event.
- */
+
 
 function onListening() {
+  liveStreamHub.startAll();
   var addr = server.address();
   var bind = typeof addr === 'string'
     ? 'pipe ' + addr
     : 'port ' + addr.port;
   debug('Listening on ' + bind);
+}
+
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.prependListener(signal, () => {
+    liveStreamHub.shutdownAll();
+    server.close(() => process.exit(0));
+  });
 }

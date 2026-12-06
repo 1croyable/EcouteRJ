@@ -1,7 +1,7 @@
-<!--pages/home.wxml-->
+
 <view id="home-container" class="{{containerSmall ? 'small' : ''}}">
   <app-logo id="logo"></app-logo>
-  <!-- 继续观看 -->
+
   <view id="continue">
     <text class="sub-title-text">prendre avec ce profile</text>
     <view id="history-list" wx:if="{{podcastHistory.length !== 0}}">
@@ -13,7 +13,7 @@
       <image id="no-history-background" src="/src/没有历史记录背景图.png"></image>
     </view>
   </view>
-  <!-- 今日推荐 -->
+
   <view id="recommandation">
     <view style="position: relative;">
       <text class="sub-title-text">recommandation du jour</text>
@@ -26,15 +26,15 @@
   </view>
 </view>
 
-<!-- 底部导航栏 -->
+
 <tabbar style="z-index: 997;" activate="0"></tabbar>
 
-<!-- 上升的播放窗口 -->
+
 <view hidden="{{ !showPlayBoardOneUsed }}">
   <play-board style="z-index: 998;" show="{{showPlayBoardOneUsed}}" bind:playboardMoreActionClick="handleMoreAction"></play-board>
 </view>
 
-<!-- 信息页 -->
+
 <view class="{{openFlag ? 'opacity-container-closed' : 'opacity-container-opened'}}" style="{{opacityStyle}}">
   <view class="info-container" wx:if="{{showInfo}}" style="{{infoStyle}}" animation="{{infoAnimation}}">
     <view class="black-back" style="{{blackStyle}}"></view>
@@ -42,7 +42,7 @@
   </view>
 </view>
 
-<!-- 更多操作页 -->
+
 <view style="{{blackMoreActionStyle}}" class="black-moreAction" catch:tap="closeMoreAction"></view>
 <view class="moreAction" style="{{showMoreAction ? 'bottom: 0; opacity: 1;' : 'bottom: -80%; opacity: 0;'}}">
   <view class="moreActionImageContainer">

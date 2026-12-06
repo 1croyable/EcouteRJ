@@ -2,17 +2,11 @@ const app = getApp();
 
 Component({
 
-  /**
-   * 组件的属性列表
-   */
   properties: {
     isPlaying: Boolean,
     loading: Boolean
   },
 
-  /**
-   * 组件的初始数据
-   */
   data: {
     subtitles: [], // 保存要展示的字幕
     activateIndex: -1, // 高亮的字幕，表示正在播放的那个
@@ -28,9 +22,6 @@ Component({
     activeSubtitleFontSize: 17,
   },
 
-  /**
-   * 组件的方法列表
-   */
   methods: {
     formatTime(sec) {
       const iso = new Date(sec * 1000).toISOString();
@@ -67,7 +58,7 @@ Component({
       if (this.moveHistory.length > 5) this.moveHistory.shift();
       // 更新时间显示模式
       const bestIdx = this.findClosestIdx(newY)
-      
+
       if (now - this.lastHandleMove > 18) {
         this.setData({ scrollY: newY, subtitleStartTime: this.formatTime(this.data.subtitles[bestIdx].startTime) });
         this.lastHandleMove = now;
@@ -88,12 +79,10 @@ Component({
         this.setData({ hideCrontroller: true });
       }, 3000);
 
-      // 回弹到边界
       let useHistory = true; // 标志是否使用惯性，如果是超出边界就不用惯性了，直接回弹
       if (finalY > this.bottomY) { finalY = this.bottomY; useHistory = false; }
       else if (finalY < this.topY) { finalY = this.topY; useHistory = false; }
-      // 平滑回弹动画
-      // 不启用惯性，直接回弹 useHistory在这里false的原因是放手的位置在界外
+
       if (!useHistory) {
         this.setData({
           smoothAnimation: true,
@@ -250,7 +239,7 @@ Component({
     attached() {
       const app = getApp();
       const that = this;
-      // 初始化滚动高度
+
       const { windowHeight, windowWidth } = wx.getSystemInfoSync(); // 获取屏幕高度和宽度
       this.windowWidth = windowWidth;
       this.subtitleContainerHeight = windowHeight * 0.42; // 初始化内置变量：整体的高度42vh，单位px
@@ -290,11 +279,11 @@ Component({
             subtitles: data.newSubtitles,
           });
         }
-        // 重新计算字幕条的位置
+
         const subtitleHeight = data.newSubtitles.length * 30; // 每一条字幕30px
         const bottomY = this.controllerPositionY;
         const topY = bottomY - subtitleHeight + 30;
-  
+
         this.bottomY = bottomY;
         this.topY = topY;
         // 计算适配的字体大小

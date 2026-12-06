@@ -3,9 +3,6 @@ const { API_BASE } = require('../../config');
 
 Component({
 
-  /**
-   * 组件的属性列表
-   */
   properties: {
     info: {
       type: Object,
@@ -18,17 +15,11 @@ Component({
     loading: false
   },
 
-  /**
-   * 组件的初始数据
-   */
   data: {
     isPlaying: false,
     isChoosed: false, // 标记是否选中了这个，就是全局正播放或者暂停的那个博客是不是当前这个
   },
 
-  /**
-   * 组件的方法列表
-   */
   methods: {
     play() {
       this.triggerEvent("play", this.data.info)

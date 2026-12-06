@@ -3,9 +3,6 @@ const { API_BASE } = require('../../config');
 
 Component({
 
-  /**
-   * 组件的属性列表
-   */
   properties: {
     log: {
       type: Object,
@@ -16,9 +13,6 @@ Component({
     loading: false
   },
 
-  /**
-   * 组件的初始数据
-   */
   data: {
     formattedDuration: "0m0s",
     formattedProgress: "0m0s",
@@ -31,9 +25,6 @@ Component({
     isChoosed: false
   },
 
-  /**
-   * 组件的方法列表
-   */
   methods: {
     formatTime(seconds) {
       if (!seconds || seconds <= 0) return "0m0s";

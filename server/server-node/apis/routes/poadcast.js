@@ -10,9 +10,9 @@ const https = require("https");
 const http = require("http");
 const { URL } = require("url");
 
-// const HttpsProxyAgent = require('https-proxy-agent').HttpsProxyAgent;
-// const HttpProxyAgent = require('http-proxy-agent').HttpProxyAgent;
-// const proxyUrl = 'http://127.0.0.1:7890';
+
+
+
 
 ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -55,11 +55,11 @@ router.get('/stream', async (req, res) => {
     const parsed = new URL(targetUrl);
     const isHttps = parsed.protocol === 'https:';
     const requestLib = isHttps ? https : http;
-    // const agent = isHttps
-    //   ? new HttpsProxyAgent(proxyUrl)
-    //   : new HttpProxyAgent(proxyUrl);
 
-    // const options = { headers: { Range: rangeHeader }, agent };
+
+
+
+
     const options = { headers: { Range: rangeHeader } };
     const proxyReq = requestLib.get(targetUrl, options, proxyRes => {
       const headers = {

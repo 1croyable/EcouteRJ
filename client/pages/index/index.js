@@ -19,13 +19,13 @@ Page({
     wx.getUserProfile({
       desc: "登录，以便咪能记住你",
       success: (res) => {
-        // wx.login 调用接口获取登录凭证
+
         wx.login({
           success: (loginRes) => {
             // 存下这个临时的登录凭证
             wx.request({
-              // url: "https://joiecomedy.fun:9002/user/userInfo",
-              // url: "http://192.168.0.106:3000/user/userInfo",
+
+
               url: `${API_BASE}/user/login`,
               method: "POST",
               data: {

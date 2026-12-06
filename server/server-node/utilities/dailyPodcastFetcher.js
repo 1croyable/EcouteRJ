@@ -8,7 +8,7 @@ const { SocksProxyAgent } = require('socks-proxy-agent');
 const puppeteer = require('puppeteer-core');
 const path = require('path');
 
-// const proxyAgent = new SocksProxyAgent('socks5h://127.0.0.1:10808');
+
 const proxyUrl = 'http://127.0.0.1:7890';
 
 function convertUnixToDatetime(unixTimestamp) {
@@ -62,8 +62,8 @@ async function fetchStationPodcasts(station) {
         // Axios instance with optimized settings
         const axiosInstance = axios.create({
             baseURL: apiUrl,
-            // httpsAgent: new HttpsProxyAgent(proxyUrl),
-            // httpsAgent: proxyAgent,
+
+
             proxy: false,
             timeout: 600000, // 10分钟，防止超时
             maxBodyLength: Infinity,

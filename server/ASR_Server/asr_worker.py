@@ -6,6 +6,7 @@ import re
 import threading
 import time
 import unicodedata
+from uuid import uuid4
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -16,10 +17,11 @@ from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
 
 SAMPLE_RATE = 16000
 MAX_WINDOW_SEC = 5.2
-MIN_INFER_SEC = 1.2
-INFER_STEP_SEC = 0.5
+MIN_INFER_SEC = 0.8
+INFER_STEP_SEC = 0.25
+MAX_PENDING_SEC = 300
 LEFT_CONTEXT_SEC = 0.6
-RIGHT_GUARD_SEC = 0.35
+RIGHT_GUARD_SEC = 0.2
 PAUSE_SEC = 0.5
 SILENCE_RMS = 0.0035
 
@@ -113,35 +115,93 @@ class StreamSession:
         self.committed = 0.0
         self.last_norm = ""
         self.last_step_end = None
+        self.received_end = None
+        self.dropped_audio_sec = 0.0
+        self.pending_segments = []
+        self.generation = uuid4().hex
+        self.revision = 0
+        self.segment_cache = {}
+        self.window_sec = MAX_WINDOW_SEC
         self.assembler = SentenceAssembler()
         self.lock = threading.Lock()
 
     def append_pcm(self, pcm, end_sec):
+        if not len(pcm):
+            return
         dur = len(pcm) / float(SAMPLE_RATE)
+        if self.received_end is not None:
+
+            unseen = int(round((end_sec - self.received_end) * SAMPLE_RATE))
+            if unseen <= 0:
+                return
+            if unseen < len(pcm):
+                pcm = pcm[-unseen:]
+                dur = len(pcm) / float(SAMPLE_RATE)
+            gap = end_sec - dur - self.received_end
+            if gap > 0.002:
+                self.dropped_audio_sec += gap
+                self.pending_segments.extend(self.assembler.flush())
+                self.buf = np.zeros(0, dtype=np.float32)
+                self.origin = self.committed = end_sec - dur
+                self.last_step_end = None
+                self.last_norm = ""
         if self.origin is None:
             self.origin = self.committed = max(0.0, end_sec - dur)
         self.buf = np.concatenate([self.buf, pcm])
-        max_len = int(MAX_WINDOW_SEC * SAMPLE_RATE)
+        self.received_end = end_sec
+
+
+        max_len = int(MAX_PENDING_SEC * SAMPLE_RATE)
         if len(self.buf) > max_len:
             drop = len(self.buf) - max_len
+            self.pending_segments.extend(self.assembler.flush())
             self.buf = self.buf[drop:]
             self.origin += drop / float(SAMPLE_RATE)
             self.committed = max(self.committed, self.origin)
+            self.dropped_audio_sec += drop / float(SAMPLE_RATE)
+
+    def _result(self, win_end, segments=None, infer_ms=0, queue_wait_ms=0, retain_from=None, **extra):
+        segments = self.pending_segments + (segments or [])
+        self.pending_segments = []
+        for segment in segments:
+            self.revision += 1
+            self.segment_cache[segment["sentenceId"]] = {**segment, "revision": self.revision}
+        self.segment_cache = {
+            key: value for key, value in self.segment_cache.items()
+            if value["streamEnd"] >= win_end - 360
+        }
+        trim_before = max(self.committed - LEFT_CONTEXT_SEC, retain_from if retain_from is not None else self.origin)
+        trim = int(max(0.0, trim_before - self.origin) * SAMPLE_RATE)
+        if trim:
+            trim = min(trim, len(self.buf))
+            self.buf = self.buf[trim:]
+            self.origin += trim / float(SAMPLE_RATE)
+            self.window_sec = MAX_WINDOW_SEC
+        buffered_end = self.origin + len(self.buf) / float(SAMPLE_RATE)
+        return {
+            "ok": True, "segments": segments, "inferMs": infer_ms,
+            "queueWaitMs": queue_wait_ms, "latencyMs": infer_ms + queue_wait_ms,
+            "audioEndSec": r3(win_end), "committedSec": r3(self.committed),
+            "bufferedSec": r3(max(0, buffered_end - win_end)),
+            "hasPending": buffered_end - win_end >= INFER_STEP_SEC - 1e-6,
+            "droppedAudioSec": r3(self.dropped_audio_sec), **extra
+        }
 
     def process_step(self, engine):
-        win_dur = len(self.buf) / float(SAMPLE_RATE)
+        window = self.buf[:int(self.window_sec * SAMPLE_RATE)]
+        win_dur = len(window) / float(SAMPLE_RATE)
         win_end = (self.origin or 0.0) + win_dur
 
         if (self.last_step_end is None and win_dur < MIN_INFER_SEC) or (
             self.last_step_end is not None and win_end - self.last_step_end < INFER_STEP_SEC - 1e-6
         ):
-            return {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0}
+            return self._result(self.last_step_end if self.last_step_end is not None else (self.origin or 0), hasPending=False)
         self.last_step_end = win_end
 
-        tail = self.buf[-min(len(self.buf), int(PAUSE_SEC * SAMPLE_RATE)):]
+        tail = window[-min(len(window), int(PAUSE_SEC * SAMPLE_RATE)):]
         paused = float(np.sqrt(np.mean(np.square(tail)))) < SILENCE_RMS
         pending_start = int(max(0.0, self.committed - self.origin) * SAMPLE_RATE)
-        pending = self.buf[pending_start:]
+        pending = window[pending_start:]
 
         frame_size = int(0.02 * SAMPLE_RATE)
         has_pending_speech = any(
@@ -150,16 +210,18 @@ class StreamSession:
         )
         if not has_pending_speech:
             self.committed = max(self.committed, win_end)
-            return {"ok": True, "segments": self.assembler.flush(), "inferMs": 0, "latencyMs": 0, "skipped": "silence"}
+            return self._result(win_end, self.assembler.flush(), skipped="silence")
 
-        raw = engine.transcribe_array(self.buf, max_new_tokens=96, station=self.station)
+        raw = engine.transcribe_array(window, max_new_tokens=96, station=self.station)
         infer_ms = raw["inferMs"]
+        queue_wait_ms = raw.get("queueWaitMs", 0)
         if is_hallucination(raw.get("text", "")):
             self.committed = max(self.committed, win_end - RIGHT_GUARD_SEC)
-            return {"ok": True, "segments": [], "inferMs": infer_ms, "latencyMs": infer_ms}
+            return self._result(win_end, infer_ms=infer_ms, queue_wait_ms=queue_wait_ms)
 
         cutoff = win_end - RIGHT_GUARD_SEC
         confirmed = []
+        deferred_start = None
         for w in raw.get("words", []):
             st, ed = self.origin + float(w["start"]), self.origin + float(w["end"])
             if ed <= self.committed + 0.04:
@@ -167,23 +229,31 @@ class StreamSession:
             if st < self.committed - 0.12 and norm_word(w["word"]) == self.last_norm:
                 continue
             if ed > cutoff:
+                deferred_start = st
                 break
             st = max(st, self.committed)
             confirmed.append({"word": w["word"], "streamStart": st, "streamEnd": max(st + 0.04, ed), "confidence": 0.96})
             self.last_norm = norm_word(w["word"])
 
         segments = []
+        retain_from = None
         if confirmed:
+            self.window_sec = MAX_WINDOW_SEC
             self.committed = confirmed[-1]["streamEnd"]
             segments = self.assembler.push_words(confirmed)
             if paused:
                 segments.extend(self.assembler.flush())
-            trim = int(max(0.0, self.committed - LEFT_CONTEXT_SEC - self.origin) * SAMPLE_RATE)
-            if 0 < trim < len(self.buf):
-                self.buf = self.buf[trim:]
-                self.origin += trim / float(SAMPLE_RATE)
+        elif win_dur >= self.window_sec - 1e-6:
 
-        return {"ok": True, "segments": segments, "inferMs": infer_ms, "latencyMs": infer_ms, "windowSec": r3(win_dur)}
+
+            if deferred_start is not None and deferred_start > self.origin + LEFT_CONTEXT_SEC:
+                retain_from = deferred_start - LEFT_CONTEXT_SEC
+            elif deferred_start is not None and self.window_sec < 30:
+                self.window_sec = min(30, self.window_sec + INFER_STEP_SEC)
+            else:
+                self.committed = max(self.committed, cutoff)
+
+        return self._result(win_end, segments, infer_ms, queue_wait_ms, retain_from=retain_from, windowSec=r3(win_dur))
 
 
 class WhisperCudaEngine:
@@ -199,13 +269,17 @@ class WhisperCudaEngine:
         self.fifo_queue = queue.Queue()
         self.sessions = {}
         self.infer_times = []
+        self.queue_wait_times = []
         threading.Thread(target=self._gpu_worker_loop, daemon=True).start()
 
     def _gpu_worker_loop(self):
         while True:
             job = self.fifo_queue.get()
             try:
+                queue_wait_ms = int((time.perf_counter() - job["enqueuedAt"]) * 1000)
                 job["result"] = self._infer_on_gpu(job["audio"], job["max_new_tokens"])
+                job["result"]["queueWaitMs"] = queue_wait_ms
+                self.queue_wait_times = (self.queue_wait_times + [queue_wait_ms])[-50:]
             except Exception as exc:
                 job["error"] = exc
             finally:
@@ -277,7 +351,7 @@ class WhisperCudaEngine:
         return {"text": text, "words": words, "inferMs": infer_ms, "audioSec": r3(dur), "backend": "cuda", "device": self.device, "deviceName": self.device_name, "model": self.model_id}
 
     def transcribe_array(self, audio_f32, max_new_tokens=220, station=""):
-        job = {"audio": audio_f32, "max_new_tokens": max_new_tokens, "station": station, "done": threading.Event(), "result": None, "error": None}
+        job = {"audio": audio_f32, "max_new_tokens": max_new_tokens, "station": station, "done": threading.Event(), "result": None, "error": None, "enqueuedAt": time.perf_counter()}
         self.fifo_queue.put(job)
         job["done"].wait()
         if job["error"] is not None:
@@ -325,6 +399,7 @@ def make_handler(engine):
                 "queueMode": "fifo",
                 "queueDepth": engine.fifo_queue.qsize(),
                 "avgInferMs": avg,
+                "avgQueueWaitMs": int(sum(engine.queue_wait_times) / len(engine.queue_wait_times)) if engine.queue_wait_times else 0,
             })
 
         def do_POST(self):
@@ -350,11 +425,17 @@ def make_handler(engine):
                 if not sess:
                     sess = engine.sessions[sid] = StreamSession(sid, (qs.get("station") or ["FRANCEINFO"])[0])
                 pcm = np.frombuffer(body, dtype=np.float32)
-                if pcm.size == 0:
-                    return self._json(200, {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0})
                 with sess.lock:
                     sess.append_pcm(pcm, float((qs.get("endSec") or ["0"])[0]))
                     res = sess.process_step(engine)
+
+
+
+                    generation = (qs.get("generation") or [""])[0]
+                    after = int((qs.get("afterRevision") or ["0"])[0]) if generation == sess.generation else 0
+                    res["segments"] = [seg for seg in sess.segment_cache.values() if seg["revision"] > after]
+                    res["revision"] = sess.revision
+                    res["generation"] = sess.generation
                 return self._json(200, res)
 
             if u.path == "/stream/stop":

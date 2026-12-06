@@ -122,7 +122,7 @@ class SubtitleManager {
                     let wordIndex = 0;
                     // 遍历每个句子，根据词数切分 words，再按静态方法内再细分
                     for (const sentence of sentences) {
-                        // console.log(`处理句子: "${sentence}"`);
+
                         const wCount = sentence.trim().split(/\s+/).length;
                         const segWords = words.slice(wordIndex, wordIndex + wCount);
                         wordIndex += wCount;
@@ -173,8 +173,8 @@ SubtitleManager.batchTranscribeLatest = async function () {
     await Promise.all(podcasts.map(async podcast => {
         const manager = new SubtitleManager(podcast.url);
         const wavPath = path.join(tempDir, `${podcast.id}.wav`);
-        // 截取前 80 秒
-        // 在并行处理每个播客前，计算动态截取时长
+
+
         const probeData = await new Promise((resolve, reject) => {
             ffmpeg.ffprobe(podcast.direct_url, (err, data) => err ? reject(err) : resolve(data));
         });

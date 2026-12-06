@@ -68,6 +68,7 @@ class AsrManager {
     async _start() {
         const cur = await this.health();
         if (cur.ready || cur.status === 'loading') return cur;
+        if (this.child && this.child.exitCode === null && !this.child.killed) return { ready: false, status: 'starting' };
         if (!fs.existsSync(this.workerScript)) throw new Error(`ASR worker not found: ${this.workerScript}`);
 
         const env = {
@@ -90,8 +91,8 @@ class AsrManager {
         return this._request('POST', '/stream/start', { streamId, station }, 'application/json', 5000).then((r) => r.data);
     }
 
-    pushStreamChunk(streamId, pcmBuf, endSec, station = 'FRANCEINFO') {
-        const qs = `streamId=${encodeURIComponent(streamId)}&endSec=${encodeURIComponent(String(endSec))}&station=${encodeURIComponent(station)}`;
+    pushStreamChunk(streamId, pcmBuf, endSec, station = 'FRANCEINFO', afterRevision = 0, generation = '') {
+        const qs = `streamId=${encodeURIComponent(streamId)}&endSec=${encodeURIComponent(String(endSec))}&station=${encodeURIComponent(station)}&afterRevision=${afterRevision}&generation=${encodeURIComponent(generation)}`;
         return this._request('POST', `/stream/push?${qs}`, pcmBuf, 'application/octet-stream', 20000)
             .then((r) => (r.status === 200 ? r.data : { ok: false, httpStatus: r.status, ...(r.data || {}) }));
     }

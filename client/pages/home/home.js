@@ -27,9 +27,7 @@ Page({
     downloadProgressWidth: 'width: 0%;'
   },
 
-  /**
-   * 生命周期函数--监听页面加载
-   */
+
   async onLoad() {
     const app = getApp();
     wx.hideHomeButton();
@@ -72,16 +70,12 @@ Page({
     this.DL_INDEX_KEY = 'telechargement-audios-soutitres-ECOUTERJ';
   },
 
-  /**
-   * 生命周期函数--监听页面初次渲染完成
-   */
+
   onReady() {
 
   },
 
-  /**
-   * 生命周期函数--监听页面显示
-   */
+
 
   reFetchDailyPodcasts() {
     if (this.data.loading) return;
@@ -96,8 +90,8 @@ Page({
     const that = this;
 
     wx.request({
-      // url: "https://joiecomedy.fun:9002/poadcast/getDailyPoadcastRecommendation/",
-      // url: "http://192.168.0.106:3000/poadcast/getDailyPoadcastRecommendation/",
+
+
       url: `${API_BASE}/poadcast/getDailyPoadcastRecommendation/`,
       method: "GET",
       success(res) {
@@ -371,8 +365,8 @@ Page({
         console.log('这个音频的url的音频已经加载过了，所以直接播放')
         // 直接加载已存在的内容
         const { audioPath, subsPath } = item;
-        // —— 离线模式 —— 
-        // 读取本地字幕文件
+
+
         audioSrc = audioPath;
 
         const fsm = wx.getFileSystemManager();
@@ -402,14 +396,14 @@ Page({
           `content_length=${content_length}`
         ].join('&');
 
-        // const streamUrl = `http://192.168.0.106:3000/poadcast/stream?${params}`;
-        // const streamUrl = `https://joiecomedy.fun:9002/poadcast/stream?${params}`;
+
+
         audioSrc = `${API_BASE}/poadcast/stream?${params}`;
 
         const res = await new Promise((resolve, reject) => {
           wx.request({
-            // url: 'http://192.168.0.106:3000/poadcast/fetchSubtitles',
-            // url: 'https://joiecomedy.fun:9002/poadcast/fetchSubtitles',
+
+
             url: `${API_BASE}/poadcast/fetchSubtitles`,
             method: 'POST',
             data: {
@@ -712,30 +706,22 @@ Page({
     }
   },
 
-  /**
-   * 生命周期函数--监听页面隐藏
-   */
+
   onHide() {
 
   },
 
-  /**
-   * 生命周期函数--监听页面卸载
-   */
+
   onUnload() {
 
   },
 
-  /**
-   * 页面相关事件处理函数--监听用户下拉动作
-   */
+
   onPullDownRefresh() {
 
   },
 
-  /**
-   * 页面上拉触底事件的处理函数
-   */
+
   onReachBottom() {
 
   }

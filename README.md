@@ -29,6 +29,18 @@ EcouteRJ is a lightweight and user-focused WeChat Mini-Program designed to help 
 
 ### 4. the word flashing interface
 
+### Live radio subtitle synchronization
+
+Starting `server/server-node/bin/www` starts all six station collectors, even with no listeners. Each station retains 300 seconds of audio and 360 seconds of recognized subtitles. Listener disconnects do not stop transcription or clear the station caches. The stations share one model and its GPU inference FIFO; each station has its own audio backlog and sentence state.
+
+The client receives a `subtitle_snapshot` on connection, covering the sentence intersecting its playback anchor and all later cached sentences. Subsequent `subtitle` revisions are pushed immediately over WebSocket. The client caches future sentences without displaying them, and reveals them when playback reaches that sentence. Reconnects request a fresh snapshot from the current playback time. Newly displayed phrase groups enter 50 ms apart, including across line breaks.
+
+PCM is submitted every 250 ms and coalesced while inference is busy. The model processes 5.2-second windows from the oldest pending audio; longer backlogs are retained instead of being truncated to the context window. Audio retries are deduplicated and unacknowledged subtitle revisions are replayed. Backlogs are bounded to 300 seconds; overflow is reported as dropped audio.
+
+`GET /live-stream/stations` exposes `stats.asrLagSec` (audio head minus processed audio), `stats.asr.queueWaitMs`, `inferMs`, `pendingAudioSec`, `workerBufferedSec`, and dropped-audio counters. These distinguish inference/queue delays from client rendering delays. A five-second playback delay only covers recognition if the shared GPU can sustain all six stations. A cold server needs time to load the model and build its initial caches.
+
+After changing this pipeline, restart both the Node server and the Python ASR worker, and recompile the mini-program.
+
 ## 🌟 Unique Aspects &#x20;
 
 - **Minimalist & Lightweight**: Designed for fragmented learning time. &#x20;

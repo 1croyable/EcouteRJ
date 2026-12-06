@@ -2,14 +2,14 @@ const http  = require('http');
 const https = require('https');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 
-// const proxyAgent = new SocksProxyAgent('socks5h://127.0.0.1:10808');
+
 
 async function getDirectUrlAndLength(rawUrl) {
   const { URL } = require('url');
-  // const Agent = rawUrl.startsWith('https')
-  //   ? require('https-proxy-agent').HttpsProxyAgent
-  //   : require('http-proxy-agent').HttpProxyAgent;
-  // const proxyAgent = new Agent('http://127.0.0.1:7890');
+
+
+
+
 
   // 发一次 HEAD 请求
   async function headOnce(url) {

@@ -1,9 +1,6 @@
-// components/play-board/play-board.js
 const { API_BASE } = require('../../config');
 Component({
-  /**
-   * 组件的属性列表
-   */
+
   properties: {
     posterUrl: String,
     show: {
@@ -20,9 +17,6 @@ Component({
     }
   },
 
-  /**
-   * 组件的初始数据
-   */
   data: {
     screenHeight: 0, // 可滑动区域的高度
     screenWidth: 0, // 可滑动区域的宽度
@@ -34,7 +28,7 @@ Component({
     fautDown: false, // 指示，这一次松手是否要合上
     controlerBottomStyle: "-15px",
     loading: true, // 比如，拉取字幕的时候要等待
-    // --------------播放数据--------------
+
     currentPodcast: {},  // 存放全局的currentPodcast
     currentPodcastLog: {}, // 当前的播放日志
     isPlaying: false, // 存放全局的isPlaying
@@ -47,7 +41,7 @@ Component({
     userScrolling: false, // 当用户正在手动滚动时禁用自动滚动更新
     alignOK: true, // 是否对齐了，只有当：1、用户正在滚动，2、对齐成功 才会显示点击跳转
     showJumpPlay: false, // 是否可以显示跳转按钮在字幕区域
-    // 三个区域
+
     warningAreaLength: 0,
     progressBarFillStyle: '', // 一个线性渐变
     currentProgress: 0, // 百分比，为小圆点移动
@@ -56,9 +50,6 @@ Component({
     actTitle: false,
   },
 
-  /**
-   * 组件的方法列表
-   */
   methods: {
     // 跳转入警戒区后触发，拉取下一段字幕
     onFetchSubtitle(e) {
@@ -75,8 +66,7 @@ Component({
       // 暂停音频播放
       that.pausePlayback();
       wx.request({
-        // url: 'http://192.168.0.106:3000/poadcast/fetchSubtitles',
-        // url: 'https://joiecomedy.fun:9002/poadcast/fetchSubtitles',
+
         url: `${API_BASE}/poadcast/fetchSubtitles`,
         method: 'POST',
         data: {
@@ -218,9 +208,6 @@ Component({
           app.globalData.last_listening_statistics_sec = time;
         }
 
-        // 更新字幕，自动轮播，就算用户正在滚动也是自动高亮下一条，只是不去修改字幕滚动
-        // that.updateActiveSubtitle(time);
-        // 格式化时间为 "HH:MM:SS" 或 "MM:SS"并跟先给你当前播放进度显示（小圆点+格式化时间+可能的浮标变化）
         const formattedTime = that.formatTime(time);
 
         // 真实的播放进度比例
@@ -336,7 +323,7 @@ Component({
           const duration = start <= Math.max(d * 0.2, 80)
             ? Math.min(Math.max(d * 0.3, 80), d - start)
             : d - start;
-          // console.log(start, duration);
+
           that.fetchSubtitle(start, duration);
         }
       };

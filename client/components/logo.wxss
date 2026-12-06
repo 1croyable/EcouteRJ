@@ -1,4 +1,3 @@
-/* components/logo.wxss */
 .logo {
   text-align: center;
 }

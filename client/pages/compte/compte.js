@@ -3,9 +3,7 @@ const { API_BASE } = require('../../config');
 
 Page({
 
-  /**
-   * 页面的初始数据
-   */
+
   data: {
     otherpages: [
       { index: 0, text: 'Modifier le profil 账户设置', path: '/pages/modifier-le-profil/modifier-le-profil' },
@@ -68,16 +66,12 @@ Page({
     app.on('update:userInfo.avatarUrl', this._handleUpdateAvatar);
   },
 
-  /**
-   * 生命周期函数--监听页面初次渲染完成
-   */
+
   onReady() {
 
   },
 
-  /**
-   * 生命周期函数--监听页面显示
-   */
+
   onShow() {
     wx.hideHomeButton();
   },
@@ -110,38 +104,28 @@ Page({
     });
   },
 
-  /**
-   * 生命周期函数--监听页面隐藏
-   */
+
   onHide() {
 
   },
 
-  /**
-   * 生命周期函数--监听页面卸载
-   */
+
   onUnload() {
     app.off('update:userInfo.nickName', this._handleUpdateNickname);
     app.off('update:userInfo.avatarUrl', this._handleUpdateAvatar);
   },
 
-  /**
-   * 页面相关事件处理函数--监听用户下拉动作
-   */
+
   onPullDownRefresh() {
 
   },
 
-  /**
-   * 页面上拉触底事件的处理函数
-   */
+
   onReachBottom() {
 
   },
 
-  /**
-   * 用户点击右上角分享
-   */
+
   onShareAppMessage(res) {
     if (res.from !== 'button') return;
 

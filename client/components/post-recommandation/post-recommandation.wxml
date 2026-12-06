@@ -1,29 +1,28 @@
-<!--components/post-recommandation/post-recommandation.wxml-->
 <view class="post-recommandation-container">
-  <!-- 海报部分 -->
+
   <view class="post-recommandation" catch:tap="openPlusInfo">
     <image class="post-recommandation-image" src="{{info.cover_image}}" mode="aspectFill"></image>
   </view>
-  <!-- 字部分 -->
+
   <view class="post-recommandation-texts" catch:tap="openPlusInfo">
     <text>{{info.title}}</text>
     <text>{{info.description}}</text>
     <text>par {{info.station}}</text>
   </view>
-  <!-- 播放状态部分 -->
+
   <view wx:if="{{!loading}}">
-    <!-- 正在播放，点击后暂停 -->
+
     <view wx:if="{{isChoosed}}">
-      <!-- 正在播放状态 -->
+
       <view wx:if="{{isPlaying}}">
         <image bind:tap="pause" class="post-recommandation-playing" src="/src/正在播放.gif"></image>
       </view>
-      <!-- 暂停状态 -->
+
       <view wx:else>
         <image bind:tap="restore" class="post-recommandation-play" src="/src/暂停.svg"></image>
       </view>
     </view>
-    <!-- 没有播放，点击后覆盖当前播放 -->
+
     <view wx:else>
       <image bind:tap="play" class="post-recommandation-play" src="/src/点击播放.svg"></image>
     </view>

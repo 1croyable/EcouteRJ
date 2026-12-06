@@ -82,7 +82,7 @@
                             data-sidx="{{sIdx}}"
                             data-gidx="{{w.gIdx}}"
                             data-widx="{{w.wIdx}}"
-                          ><text class="subtitle-word {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? (sIdx === activeSubIdx ? (w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')) : 'word-upcoming') : 'word-idle'}}">{{w.word}}{{w.space ? ' ' : ''}}</text></view>
+                          ><text style="animation-delay: {{w.entryDelayMs}}ms;" class="subtitle-word {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? (sIdx === activeSubIdx ? (w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')) : 'word-upcoming') : 'word-idle'}}">{{w.word}}{{w.space ? ' ' : ''}}</text></view>
                         </view>
                       </view>
                     </view>

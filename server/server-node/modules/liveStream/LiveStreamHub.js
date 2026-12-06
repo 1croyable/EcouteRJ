@@ -1,21 +1,20 @@
 const http = require('http');
 const https = require('https');
 const { randomUUID } = require('crypto');
-const { resolveStation } = require('./stations');
+const { resolveStation, STATIONS } = require('./stations');
 const { Mp3FrameExtractor } = require('./mp3FrameSync');
 const { createSubtitleProvider, projectSegmentToPlayback } = require('./subtitleEngine');
 
 const MIN_DELAY_SEC = 5;
 const RING_BUFFER_MS = 300 * 1000;
 const SUBTITLE_KEEP_SEC = 360;
-const WS_CLOSED_GRACE_MS = 3000;
+const WS_CLOSED_GRACE_MS = 30000;
 const SESSION_IDLE_TTL_MS = 6000;
 const round3 = (n) => Math.round(n * 1000) / 1000;
 
 class StationChannel {
-    constructor(stationConfig, onEmpty) {
+    constructor(stationConfig) {
         this.stationConfig = stationConfig;
-        this.onEmpty = onEmpty;
         this.running = false;
         this.upstreamConnected = false;
         this.upstreamReq = null;
@@ -31,6 +30,7 @@ class StationChannel {
         this.waiters = new Set();
 
         this.segments = [];
+        this.revision = 0;
         this.sessions = new Set();
         this.subtitleProvider = createSubtitleProvider(stationConfig, (seg) => this._onSubtitle(seg));
     }
@@ -50,11 +50,7 @@ class StationChannel {
     detachSession(session) {
         if (!this.sessions.delete(session)) return;
         console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接 -1 (active=${this.sessions.size})`);
-        if (this.sessions.size === 0) {
-            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 连接归零，立即停止拉流与字幕引擎`);
-            this.stop();
-            if (this.onEmpty) this.onEmpty(this.stationConfig.station);
-        }
+
     }
 
     start() {
@@ -69,11 +65,7 @@ class StationChannel {
     }
 
     onWsChanged() {
-        let wsCount = 0;
-        for (const s of this.sessions) {
-            if (s.ws && s.ws.readyState === 1) wsCount += 1;
-        }
-        if (wsCount > 0 && this.running && this._burstSettled && !this.subtitleProvider.running) {
+        if (this.running && this._burstSettled && !this.subtitleProvider.running) {
             const seedTargetMs = Math.max(0, this.audioCursorMs - MIN_DELAY_SEC * 1000);
             const seedFrames = this.frames.filter((f) => f.streamTimeMs >= seedTargetMs);
             const seedOriginMs = seedFrames.length ? seedFrames[0].streamTimeMs : this.audioCursorMs;
@@ -86,9 +78,6 @@ class StationChannel {
             } catch (err) {
                 console.error(`[LiveStreamHub] [${this.stationConfig.station}] ASR start error:`, err && err.message);
             }
-        } else if (wsCount === 0 && this.subtitleProvider.running) {
-            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 无活跃 WebSocket，暂停实时 ASR`);
-            try { this.subtitleProvider.stop(); } catch (_) { }
         }
     }
 
@@ -147,7 +136,10 @@ class StationChannel {
                         }
                     } else {
                         const aligned = Buffer.concat(extracted.map((f) => f.buffer));
-                        try { this.subtitleProvider.onAudioChunk(aligned, this.audioCursorMs); } catch (err) {
+                        try {
+                            if (!this.subtitleProvider.running) this.onWsChanged();
+                            else this.subtitleProvider.onAudioChunk(aligned, this.audioCursorMs);
+                        } catch (err) {
                             console.error(`[LiveStreamHub] [${this.stationConfig.station}] subtitle chunk error:`, err && err.message);
                         }
                         this._wakeWaiters();
@@ -248,6 +240,7 @@ class StationChannel {
     }
 
     _onSubtitle(seg) {
+        seg = { ...seg, revision: ++this.revision };
         const existingIdx = this.segments.findIndex((x) => x.seq === seg.seq);
         if (existingIdx !== -1) {
             this.segments[existingIdx] = seg;
@@ -261,7 +254,7 @@ class StationChannel {
 
     getSubtitlesFor(session, afterSeq = 0) {
         const anchor = session.playbackAnchorSec || 0;
-        const minSec = Math.max(0, (session.joinedAtStreamMs || 0) / 1000, anchor - 5);
+        const minSec = Math.max(0, (session.joinedAtStreamMs || 0) / 1000, anchor);
         return this.segments
             .filter((s) => s.seq > afterSeq && s.streamEnd >= minSec)
             .map((s) => projectSegmentToPlayback(s, anchor));
@@ -346,18 +339,26 @@ class LiveSession {
     }
 
     _replaySubtitles() {
-        for (const seg of this.channel.getSubtitlesFor(this, this.lastPushedSeq)) {
-            this.send({ type: 'subtitle', segment: seg });
-            this.lastPushedSeq = seg.seq;
-        }
+        const segments = this.channel.getSubtitlesFor(this);
+        this.send({
+            type: 'subtitle_snapshot',
+            segments,
+            revision: this.channel.revision,
+            liveHeadSec: round3(this.channel.audioCursorMs / 1000),
+            playbackAnchorSec: this.playbackAnchorSec
+        });
+        this.lastPushedSeq = segments.reduce((seq, seg) => Math.max(seq, seg.seq), 0);
     }
 
     pushSubtitle(seg, isUpdate = false) {
         if (!this.ws || this.ws.readyState !== 1) return;
         if (!isUpdate && seg.seq <= this.lastPushedSeq) return;
-        const minSec = Math.max(0, (this.joinedAtStreamMs || 0) / 1000, this.playbackAnchorSec - 5);
+        const minSec = Math.max(0, (this.joinedAtStreamMs || 0) / 1000, this.playbackAnchorSec);
         if (seg.streamEnd < minSec) return;
-        this.send({ type: 'subtitle', segment: projectSegmentToPlayback(seg, this.playbackAnchorSec) });
+        this.send({
+            type: 'subtitle', segment: projectSegmentToPlayback(seg, this.playbackAnchorSec),
+            revision: seg.revision, liveHeadSec: round3(this.channel.audioCursorMs / 1000)
+        });
         if (seg.seq > this.lastPushedSeq) this.lastPushedSeq = seg.seq;
     }
 
@@ -385,12 +386,23 @@ class LiveStreamHub {
         }
     }
 
+    startAll() {
+        for (const cfg of STATIONS) {
+            let ch = this.channels.get(cfg.station);
+            if (!ch) {
+                ch = new StationChannel(cfg);
+                this.channels.set(cfg.station, ch);
+            }
+            ch.start();
+        }
+    }
+
     createSession(stationInput, delaySec = MIN_DELAY_SEC) {
         const cfg = resolveStation(stationInput);
         if (!cfg) return null;
         let ch = this.channels.get(cfg.station);
         if (!ch) {
-            ch = new StationChannel(cfg, (code) => this.channels.delete(code));
+            ch = new StationChannel(cfg);
             this.channels.set(cfg.station, ch);
         }
         const session = new LiveSession(randomUUID(), ch, Math.max(MIN_DELAY_SEC, delaySec) * 1000);
@@ -418,6 +430,10 @@ class LiveStreamHub {
                 bufferedSec: round3(ch.getBufferedMs() / 1000),
                 activeConnections: ch.sessions.size,
                 segmentsCount: ch.segments.length,
+                revision: ch.revision,
+                liveHeadSec: round3(ch.audioCursorMs / 1000),
+                asrLagSec: round3(Math.max(0, ch.audioCursorMs / 1000 - (ch.subtitleProvider.processedEndSec || 0))),
+                asr: ch.subtitleProvider.getStats(),
                 model: ch.stationConfig.model
             };
         }

@@ -5,7 +5,8 @@ const asrManager = require('../asr/asrManager');
 
 const PCM_RATE = 16000;
 
-const STEP_BYTES = PCM_RATE * 4 / 2;
+const STEP_BYTES = PCM_RATE * 4 / 4;
+const MAX_PENDING_BYTES = PCM_RATE * 4 * 300;
 const r3 = (n) => Math.round(n * 1000) / 1000;
 
 function projectSegmentToPlayback(segment, playbackAnchorSec) {
@@ -39,6 +40,12 @@ class WhisperAsrSubtitleProvider {
         this.pendingPcm = [];
         this.pendingEndSec = 0;
         this.sentenceSeqMap = new Map();
+        this.processedEndSec = 0;
+        this.workerHasPending = false;
+        this.lastMetrics = {};
+        this.droppedAudioSec = 0;
+        this.workerRevision = 0;
+        this.workerGeneration = '';
     }
 
     start(initialStreamTimeMs = 0) {
@@ -52,15 +59,21 @@ class WhisperAsrSubtitleProvider {
         this.inFlight = false;
         this.pendingPcm = [];
         this.pendingEndSec = 0;
+        this.processedEndSec = this.pcmOriginSec;
+        this.workerHasPending = false;
+        this.lastMetrics = {};
+        this.workerRevision = 0;
+        this.workerGeneration = '';
         this.sentenceSeqMap.clear();
 
         this.lastWarnAt = 0;
+        const sid = this.streamId;
         this.readyPromise = asrManager.ensureStarted()
-            .then(() => asrManager.startStream(this.streamId, this.stationConfig.station))
+            .then(() => this.running && this.streamId === sid ? asrManager.startStream(sid, this.stationConfig.station) : null)
             .catch((err) => console.error(`[WhisperASR] startStream pending (${this.streamId}):`, err && err.message));
 
         const ff = spawn(asrManager.ffmpegPath, [
-            '-loglevel', 'error', '-f', 'mp3', '-i', 'pipe:0',
+            '-loglevel', 'error', '-probesize', '32', '-analyzeduration', '0', '-f', 'mp3', '-i', 'pipe:0',
             '-ac', '1', '-ar', String(PCM_RATE), '-f', 'f32le', 'pipe:1'
         ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
         this.ffmpeg = ff;
@@ -85,7 +98,7 @@ class WhisperAsrSubtitleProvider {
 
         ff.stderr.on('data', (b) => { const m = b.toString('utf8').trim(); if (m) console.error(`[WhisperASR][ffmpeg] ${m}`); });
         ff.stdin.on('error', () => { });
-        ff.on('exit', () => { if (this.ffmpeg === ff) this.ffmpeg = null; });
+        ff.on('exit', () => { if (this.ffmpeg === ff) { this.ffmpeg = null; this.stop(); } });
     }
 
     onAudioChunk(chunkBuffer) {
@@ -100,34 +113,60 @@ class WhisperAsrSubtitleProvider {
         const sid = this.streamId;
         try {
             if (this.readyPromise) await this.readyPromise;
-            while (this.running && this.streamId === sid && this.pendingPcm.length) {
-                const batch = Buffer.concat(this.pendingPcm);
+            while (this.running && this.streamId === sid && (this.pendingPcm.length || this.workerHasPending)) {
+                let batch = Buffer.concat(this.pendingPcm);
+                if (batch.length > MAX_PENDING_BYTES) {
+                    this.droppedAudioSec += (batch.length - MAX_PENDING_BYTES) / (PCM_RATE * 4);
+                    batch = batch.subarray(batch.length - MAX_PENDING_BYTES);
+                }
                 const endSec = this.pendingEndSec;
                 this.pendingPcm = [];
                 try {
-                    const res = await asrManager.pushStreamChunk(sid, batch, endSec, this.stationConfig.station);
+                    const res = await asrManager.pushStreamChunk(sid, batch, endSec, this.stationConfig.station, this.workerRevision, this.workerGeneration);
                     if (!this.running || this.streamId !== sid || !res) continue;
                     if (res.ok === false || !Array.isArray(res.segments)) {
                         if (Date.now() - this.lastWarnAt > 5000) {
                             this.lastWarnAt = Date.now();
                             console.warn(`[WhisperASR] worker not ready (${sid}):`, res.error || res.status || res.httpStatus);
                         }
-                        if (res.httpStatus === 503) await new Promise((r) => setTimeout(r, 1200));
+                        if (batch.length) this.pendingPcm.unshift(batch);
+                        await asrManager.ensureStarted().catch(() => {});
+                        await new Promise((r) => setTimeout(r, 250));
                         continue;
                     }
+                    if (res.generation && res.generation !== this.workerGeneration) {
+                        this.sentenceSeqMap.clear();
+                        this.workerGeneration = res.generation;
+                    }
+                    this.workerRevision = res.revision || 0;
+                    this.workerHasPending = res.hasPending === true;
+                    this.processedEndSec = Number.isFinite(res.audioEndSec) ? res.audioEndSec : endSec;
+                    this.lastMetrics = {
+                        inferMs: res.inferMs || 0, queueWaitMs: res.queueWaitMs || 0,
+                        latencyMs: res.latencyMs || 0, workerBufferedSec: res.bufferedSec || 0,
+                        workerDroppedAudioSec: res.droppedAudioSec || 0
+                    };
                     for (const s of res.segments) {
                         if (!s || !s.text) continue;
                         let seq = this.sentenceSeqMap.get(s.sentenceId);
                         if (!seq) { seq = ++this.seq; this.sentenceSeqMap.set(s.sentenceId, seq); }
                         this._emit(seq, s, res.latencyMs || res.inferMs || 0);
+                        if (s.isFinal !== false) this.sentenceSeqMap.delete(s.sentenceId);
                     }
                 } catch (err) {
                     if (this.running) console.error(`[WhisperASR] push error (${sid}):`, err && err.message);
+                    if (this.running && this.streamId === sid) {
+                        if (batch.length) this.pendingPcm.unshift(batch);
+                        await asrManager.ensureStarted().catch(() => {});
+                        await new Promise((r) => setTimeout(r, 250));
+                    }
                 }
             }
         } finally {
-            this.inFlight = false;
-            if (this.running && this.streamId === sid && this.pendingPcm.length) this._drain();
+            if (this.streamId === sid) {
+                this.inFlight = false;
+                if (this.running && (this.pendingPcm.length || this.workerHasPending)) this._drain();
+            }
         }
     }
 
@@ -153,6 +192,17 @@ class WhisperAsrSubtitleProvider {
         } catch (err) {
             console.error('[SubtitleEngine] callback error:', err && err.message);
         }
+    }
+
+    getStats() {
+        return {
+            running: this.running,
+            inputEndSec: this.pendingEndSec,
+            processedEndSec: this.processedEndSec,
+            pendingAudioSec: r3(Math.max(0, this.pendingEndSec - this.processedEndSec)),
+            droppedAudioSec: r3(this.droppedAudioSec),
+            ...this.lastMetrics
+        };
     }
 
     stop() {

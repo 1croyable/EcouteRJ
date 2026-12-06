@@ -89,7 +89,7 @@
   top: 45%;
   left: 35%;
   transform: translate(-100%, -50%);
-  /* 第一个球正向旋转 */
+
   animation: rotate-ball-forward 1s linear infinite;
 }
 .post-recommandation-container .loading-container .ball2-container {
@@ -99,7 +99,7 @@
   position: absolute;
   top: 45%;
   left: 35%;
-  /* 第二个球反向旋转 */
+
   animation: rotate-ball-reverse 1s linear infinite;
 }
 @keyframes rotate-ball-forward {

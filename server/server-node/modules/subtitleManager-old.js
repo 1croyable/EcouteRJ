@@ -167,15 +167,7 @@ module.exports = class SubtitleManager {
     }
 
     // 用于解析 SRT 格式字幕文本，并根据偏移量（单位秒）调整时间戳，字幕的格式：
-    /*
-        1
-        00:00:00,000 --> 00:00:05,000
-        This is the first subtitle.
 
-        2
-        00:00:05,000 --> 00:00:10,000
-        This is the second subtitle.
-    */
     parseSrt(srtText, offset) {
         const cues = [];
         // 将整个 SRT 文件按空行拆分成各个字幕块
@@ -232,11 +224,7 @@ module.exports = class SubtitleManager {
     }
 
     processSingleTranscriptBlock(transcriptText, tmpSRTFileText) {
-        /*
-            格式类似这样，没有标号
-            00:00:00,070 --> 00:00:19,350
-            text
-        */
+
         const content = tmpSRTFileText
         if (!content) return '';
         // 解析 SRT 内容（假设每个块为两行：时间行和文本行）
@@ -267,8 +255,8 @@ module.exports = class SubtitleManager {
             });
         }
 
-        // 到此，cues里有许多个对象，包含了开始时间、结束时间和文本，他们都是重复的
-        // 根据标点（这里以句号为例）进行递归分段
+
+
         const segments = [];
         let currentIndex = 0;
         let lastPuncPos = -1;
@@ -329,14 +317,7 @@ module.exports = class SubtitleManager {
     }
 
     transcript2srt(tmpSRTFile, transcriptText) {
-        /* 
-            格式类似这样，没有标号
-            00:00:00,070 --> 00:00:19,350
-            text
 
-            00:00:00,070 --> 00:00:19,350
-            text
-        */
         // 根据空白行分割 transcriptText 为多个块
         const transcriptTextBlocks = transcriptText.split(/\n\s*\n/).map(block => block.trim()).filter(block => block.length > 0);
         // 先对 tmpSRTFile 做分割，找到对应的时间段

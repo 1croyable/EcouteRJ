@@ -1,4 +1,3 @@
-// app.js
 const { API_BASE } = require('./config');
 App({
   onLaunch() {

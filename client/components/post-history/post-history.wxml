@@ -1,18 +1,17 @@
-<!--components/post-history/post-history.wxml-->
 <view class="post-history-container" style="background-image: url({{log.podcastMeta.cover_image}});">
-  <!-- 查看信息 -->
+
   <view class="info">
     <image bind:tap="showInfo" src="/src/info.svg"></image>
     <image bind:tap="showMoreAction" src="/src/more.svg"></image>
   </view>
-  <!-- 已播放时长 -->
+
   <text class="podcast-history-time">{{formattedProgress}} / {{formattedDuration}}</text>
-  <!-- 播放进度 -->
+
   <view class="total-progress">
     <text>已完成 </text>
     <text>{{total_listened_pourcentage}}%</text>
   </view>
-  <!-- 继续播放按钮 -->
+
   <view wx:if="{{!loading}}">
     <view wx:if="{{isChoosed}}">
       <view class="choosed-play" wx:if="{{isPlaying}}">

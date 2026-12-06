@@ -1,12 +1,12 @@
 <movable-area class="playback-area" style="width:{{screenWidth}}px; height:{{screenHeight * 2}}px;">
   <movable-view style="width:100%; height:{{screenHeight}}px;" out-of-bounds class="playback-panel" direction="vertical" inertia="true" damping="40" y="{{panelY}}" bindtouchend="onTouchEnd" bindchange="onDragChange">
-    <!-- 拖拽控件 -->
+
     <view class="play-back-controler" style="bottom:{{controlerBottomStyle}};"></view>
-    <!-- 主要内容 -->
+
     <view class="play-board-main">
-      <!-- logo -->
+
       <app-logo style="position: absolute; top: 14px; left: 8px; z-index: 2;"></app-logo>
-      <!-- 海报 -->
+
       <view wx:if="{{currentPodcast.cover_image}}" class="play-board-poster-container">
         <image src="{{currentPodcast.cover_image}}"></image>
         <view class="moreControlers-container">
@@ -21,13 +21,13 @@
         </view>
       </view>
       <view wx:else class="play-board-poster-container" style="background-color: #F16767;"></view>
-      <!-- 标题 -->
+
       <view class="play-board-title">
         <view class="{{actTitle ? 'title actTitle' : 'title'}}">{{currentPodcast.title}}</view>
       </view>
-      <!-- 进度条 -->
+
       <progress wx:if="{{show}}" current-time-formatted="{{currentTimeFormatted}}" duration="{{duration}}" marker-position="{{markerPosition}}" loaded-percentage="{{loadedPercentage}}" played-segments="{{playedSegments}}" is-playing="{{isPlaying}}" current-time="{{currentTime}}" avertissement-time="{{warningAreaLength}}" bind:fetchSubtitle="onFetchSubtitle" loading="{{loading}}" bind:rotateCouteau="onRotateCouteau" if-remain="{{ifRemain}}"></progress>
-      <!-- 字幕区域 -->
+
       <soutitres is-playing="{{isPlaying}}" loading="{{loading}}"></soutitres>
     </view>
   </movable-view>

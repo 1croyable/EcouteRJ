@@ -6,6 +6,8 @@ const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
 const MAX_SUBTITLE_COUNT = 500;
 const SUB_RETURN_MS = 2000;
+const SUBTITLE_POOL_SEC = 360;
+const GROUP_ENTRY_DELAY_MS = 50;
 
 const LEXICAL_ELISIONS = new Set([
   "aujourd'hui", "d'accord", "d'abord", "d'ailleurs",
@@ -111,7 +113,7 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
   });
 };
 
-const toViewSubtitle = (line, previous) => ({
+const toViewSubtitle = (line, previous, entrySchedule = { next: 0, groups: new Map() }) => ({
   id: line.id,
   seq: line.seq,
   streamStart: line.streamStart,
@@ -125,8 +127,18 @@ const toViewSubtitle = (line, previous) => ({
   renderWords: line.tokens.reduce((out, group, gIdx) => {
     group.forEach((w, iIdx) => {
       const old = previous && previous.renderWords.find((item) => item.id === w.id);
+      let entryDelayMs = old ? old.entryDelayMs || 0 : 0;
+      if (!old || !old.ready) {
+        const groupKey = group[0].id;
+        if (!entrySchedule.groups.has(groupKey)) {
+          entrySchedule.groups.set(groupKey, old ? entryDelayMs : entrySchedule.next * GROUP_ENTRY_DELAY_MS);
+          entrySchedule.next += 1;
+        }
+        entryDelayMs = entrySchedule.groups.get(groupKey);
+      }
       out.push({
         ...w, gIdx,
+        entryDelayMs,
         first: iIdx === 0,
         last: iIdx === group.length - 1,
         phrase: group.length > 1,
@@ -835,6 +847,7 @@ Page({
     this._clearSubReturnTimer();
     this._segments = [];
     this._segMap = {};
+    this._subtitlePool = new Map();
     this._visibleCount = 0;
     this._lastVisTailKey = '';
     this._subManual = false;
@@ -867,8 +880,8 @@ Page({
 
   _getVisibleSegments(activeIdx) {
     const segs = this._segments || [];
-    if (!segs.length) return [];
-    const refIdx = activeIdx >= 0 ? Math.min(activeIdx, segs.length - 1) : 0;
+    if (!segs.length || activeIdx < 0) return [];
+    const refIdx = Math.min(activeIdx, segs.length - 1);
     const cutoffSeq = segs[refIdx].parentSeq;
     let end = refIdx + 1;
     while (end < segs.length && segs[end].parentSeq <= cutoffSeq) end += 1;
@@ -879,16 +892,23 @@ Page({
     if (!Array.isArray(list) || !list.length) return;
     const activeSt = String(this.data.activeStation || '').toUpperCase();
     let changed = false;
+    const pool = this._subtitlePool || (this._subtitlePool = new Map());
     const { maxLinePx, fontPx, rpxToPx } = this._getSubLineMetrics();
 
     for (const seg of list) {
       if (!seg || typeof seg.seq !== 'number') continue;
       if (seg.station && activeSt && seg.station.toUpperCase() !== activeSt) continue;
 
-      const segSig = `${seg.text}|${seg.isFinal !== false ? 1 : 0}`;
-      if (this._segMap[seg.seq] === segSig) continue;
+      const old = pool.get(seg.seq);
+      if (old && Number.isFinite(seg.revision) && Number.isFinite(old.revision) && seg.revision < old.revision) continue;
+      const segSig = JSON.stringify([seg.text, seg.isFinal, seg.words, seg.tokens]);
+      if (this._segMap[seg.seq] === segSig) {
+        pool.set(seg.seq, seg);
+        continue;
+      }
       const lines = splitSegmentToLines(seg, maxLinePx, fontPx, rpxToPx);
       if (!lines.length) continue;
+      pool.set(seg.seq, seg);
 
       if (this._segMap[seg.seq] !== undefined) {
         const firstIdx = this._segments.findIndex((x) => x.parentSeq === seg.seq);
@@ -904,11 +924,26 @@ Page({
 
     if (!changed) return;
 
-    if (this._segments.length > MAX_SUBTITLE_COUNT) {
-      this._segments.splice(0, this._segments.length - MAX_SUBTITLE_COUNT);
+    const newestEnd = Math.max(...Array.from(pool.values(), (seg) => seg.streamEnd));
+    for (const [seq, seg] of pool) {
+      if (seg.streamEnd < newestEnd - SUBTITLE_POOL_SEC) {
+        pool.delete(seq);
+        delete this._segMap[seq];
+      }
+    }
+    this._segments = this._segments.filter((line) => pool.has(line.parentSeq))
+      .sort((a, b) => a.streamStart - b.streamStart || a.parentSeq - b.parentSeq);
+
+    while (this._segments.length > MAX_SUBTITLE_COUNT && pool.size > 1) {
+      const seq = this._segments[0].parentSeq;
+      pool.delete(seq);
+      delete this._segMap[seq];
+      this._segments = this._segments.filter((line) => line.parentSeq !== seq);
     }
 
-    this._syncSubtitles(this._getCurrentStreamSec(), true);
+
+
+    this._syncSubtitles(this._getCurrentStreamSec());
   },
 
   _syncSubtitles(streamSec, forceList = false) {
@@ -918,13 +953,22 @@ Page({
     let idx = segs.findIndex((s) => streamSec >= s.streamStart && streamSec <= s.streamEnd);
     if (idx === -1) {
       const nextIdx = segs.findIndex((s) => s.streamStart > streamSec);
-      idx = nextIdx === 0 ? 0 : (nextIdx === -1 ? segs.length - 1 : nextIdx - 1);
+      idx = nextIdx === -1 ? segs.length - 1 : nextIdx - 1;
+    }
+
+    if (idx < 0) {
+      if (this.data.subtitleList.length) {
+        this._lastVisTailKey = '';
+        this._rSubIdx = -1;
+        this._visibleCount = 0;
+        this.setData({ subtitleList: [], subtitleState: 'loading', activeSubIdx: -1, activeWordIndex: -1 });
+      }
+      return;
     }
 
     const visible = this._getVisibleSegments(idx);
     this._visibleCount = visible.length;
-    const tail = visible.length ? visible[visible.length - 1] : null;
-    const visTailKey = tail ? `${visible.length}|${tail.seq}|${tail.text}` : '';
+    const visTailKey = JSON.stringify(visible.map((line) => [line.seq, line.text, line.fullText, line.tokens]));
     const listChg = forceList || visTailKey !== this._lastVisTailKey;
 
     const cur = segs[idx];
@@ -952,7 +996,8 @@ Page({
     if (listChg) {
       patch.subtitleState = 'ready';
       const previous = new Map((this.data.subtitleList || []).map((line) => [line.seq, line]));
-      patch.subtitleList = visible.map((line) => toViewSubtitle(line, previous.get(line.seq)));
+      const entrySchedule = { next: 0, groups: new Map() };
+      patch.subtitleList = visible.map((line) => toViewSubtitle(line, previous.get(line.seq), entrySchedule));
       layoutVersion = this._subtitleLayoutVersion = (this._subtitleLayoutVersion || 0) + 1;
       this._lastVisTailKey = visTailKey;
     }
@@ -1130,16 +1175,28 @@ Page({
 
   _connectWs(wsUrl, token) {
     this._closeWs();
+    this._wsUrl = wsUrl;
     return new Promise((resolve) => {
       let done = false;
       const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
       const timer = setTimeout(() => {
         console.warn('[live][ws] connect timeout:', wsUrl);
         finish();
+        retry();
       }, 2500);
 
-      const sock = wx.connectSocket({ url: wsUrl });
+      const fromSec = this._playStreamOrigin !== null ? this._getCurrentStreamSec() : null;
+      const url = fromSec === null ? wsUrl : `${wsUrl}&fromStreamSec=${encodeURIComponent(fromSec)}`;
+      const sock = wx.connectSocket({ url });
       this._ws = sock;
+      const retry = () => {
+        if (this._token !== token || this._ws !== sock || !this.sid) return;
+        this._ws = null;
+        try { sock.close({ code: 1000 }); } catch (_) { }
+        this._wsRetryTimer = setTimeout(() => {
+          if (this._token === token && this.sid) this._connectWs(wsUrl, token);
+        }, 500);
+      };
       sock.onOpen(() => {
         if (this._token !== token) { sock.close({ code: 1000 }); }
         finish();
@@ -1147,25 +1204,36 @@ Page({
       sock.onError((err) => {
         console.error('[live][ws] error:', err);
         finish();
+        retry();
       });
       sock.onClose((res) => {
         if (this._token === token && this._wantPlay) console.warn('[live][ws] closed:', res);
         finish();
+        retry();
       });
       sock.onMessage((res) => {
-        const msg = JSON.parse(res.data);
+        if (this._token !== token || this._ws !== sock) return;
+        let msg;
+        try { msg = JSON.parse(res.data); } catch (_) { return; }
         if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
-        else if (msg.type === 'subtitle' && msg.segment) {
-          const st = String(msg.station || msg.segment.station || '').toUpperCase();
+        else if (msg.type === 'subtitle' || msg.type === 'subtitle_snapshot') {
+          const st = String(msg.station || (msg.segment && msg.segment.station) || '').toUpperCase();
           if (st && st !== String(this.data.activeStation || '').toUpperCase()) return;
-          this._upsertSubtitles([msg.segment]);
+          if (Number.isFinite(msg.liveHeadSec)) {
+            this._latestLiveStreamSec = Math.max(this._latestLiveStreamSec || 0, msg.liveHeadSec);
+          }
+          this._upsertSubtitles(msg.type === 'subtitle_snapshot' ? msg.segments : [msg.segment]);
         }
       });
     });
   },
 
   _closeWs() {
-    if (this._ws) { try { this._ws.close({ code: 1000 }); } catch (_) { } this._ws = null; }
+    clearTimeout(this._wsRetryTimer);
+    this._wsRetryTimer = null;
+    const sock = this._ws;
+    this._ws = null;
+    if (sock) { try { sock.close({ code: 1000 }); } catch (_) { } }
   },
 
   _stopSession(sid) {
@@ -1320,6 +1388,7 @@ Page({
     this._audioCache = [];
     this._segments = [];
     this._segMap = {};
+    this._subtitlePool = new Map();
     this._visibleCount = 0;
     this._lastVisTailKey = '';
     this._cachePlayIdx = null;
