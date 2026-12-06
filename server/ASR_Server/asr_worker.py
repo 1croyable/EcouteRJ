@@ -6,14 +6,23 @@ import re
 import threading
 import time
 import unicodedata
+import warnings
 from uuid import uuid4
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+os.environ["TRANSFORMERS_VERBOSITY"] = "error"
+os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 
 import numpy as np
 import soundfile as sf
 import torch
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
+from transformers.utils import logging as transformers_logging
+
+transformers_logging.set_verbosity_error()
+transformers_logging.disable_progress_bar()
+warnings.filterwarnings("ignore", module=r"transformers\..*")
 
 SAMPLE_RATE = 16000
 MAX_WINDOW_SEC = 5.2
@@ -130,7 +139,6 @@ class StreamSession:
             return
         dur = len(pcm) / float(SAMPLE_RATE)
         if self.received_end is not None:
-
             unseen = int(round((end_sec - self.received_end) * SAMPLE_RATE))
             if unseen <= 0:
                 return
@@ -149,8 +157,6 @@ class StreamSession:
             self.origin = self.committed = max(0.0, end_sec - dur)
         self.buf = np.concatenate([self.buf, pcm])
         self.received_end = end_sec
-
-
         max_len = int(MAX_PENDING_SEC * SAMPLE_RATE)
         if len(self.buf) > max_len:
             drop = len(self.buf) - max_len
@@ -194,9 +200,9 @@ class StreamSession:
 
         if (self.last_step_end is None and win_dur < MIN_INFER_SEC) or (
             self.last_step_end is not None and win_end - self.last_step_end < INFER_STEP_SEC - 1e-6
+            and len(self.buf) <= len(window)
         ):
             return self._result(self.last_step_end if self.last_step_end is not None else (self.origin or 0), hasPending=False)
-        self.last_step_end = win_end
 
         tail = window[-min(len(window), int(PAUSE_SEC * SAMPLE_RATE)):]
         paused = float(np.sqrt(np.mean(np.square(tail)))) < SILENCE_RMS
@@ -209,10 +215,12 @@ class StreamSession:
             for i in range(0, pending.size, frame_size)
         )
         if not has_pending_speech:
+            self.last_step_end = win_end
             self.committed = max(self.committed, win_end)
             return self._result(win_end, self.assembler.flush(), skipped="silence")
 
         raw = engine.transcribe_array(window, max_new_tokens=96, station=self.station)
+        self.last_step_end = win_end
         infer_ms = raw["inferMs"]
         queue_wait_ms = raw.get("queueWaitMs", 0)
         if is_hallucination(raw.get("text", "")):
@@ -244,8 +252,6 @@ class StreamSession:
             if paused:
                 segments.extend(self.assembler.flush())
         elif win_dur >= self.window_sec - 1e-6:
-
-
             if deferred_start is not None and deferred_start > self.origin + LEFT_CONTEXT_SEC:
                 retain_from = deferred_start - LEFT_CONTEXT_SEC
             elif deferred_start is not None and self.window_sec < 30:
@@ -325,8 +331,7 @@ class WhisperCudaEngine:
             with torch.inference_mode():
                 try:
                     out = self.pipe({"array": arr, "sampling_rate": SAMPLE_RATE}, return_timestamps="word", generate_kwargs=gen_kwargs)
-                except Exception as e:
-                    print(f"[ASR_Worker] word timestamps fallback: {e}", flush=True)
+                except Exception:
                     out = self.pipe({"array": arr, "sampling_rate": SAMPLE_RATE}, return_timestamps=True, generate_kwargs=gen_kwargs)
             if torch.cuda.is_available():
                 torch.cuda.synchronize()
@@ -348,6 +353,13 @@ class WhisperCudaEngine:
                 words.append({"word": p, "start": r3(st + i * step), "end": r3(max(st + i * step + 0.04, st + (i + 1) * step)), "confidence": 0.96})
 
         text = str(out.get("text") or "").strip() or " ".join(w["word"] for w in words)
+        if text and not words:
+            parts = text.split()
+            span = max(0.04, dur - RIGHT_GUARD_SEC) / len(parts)
+            words = [
+                {"word": part, "start": r3(i * span), "end": r3((i + 1) * span), "confidence": 0.6}
+                for i, part in enumerate(parts)
+            ]
         return {"text": text, "words": words, "inferMs": infer_ms, "audioSec": r3(dur), "backend": "cuda", "device": self.device, "deviceName": self.device_name, "model": self.model_id}
 
     def transcribe_array(self, audio_f32, max_new_tokens=220, station=""):
@@ -380,7 +392,10 @@ def make_handler(engine):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def do_GET(self):
             if urlparse(self.path).path != "/health":
@@ -403,11 +418,19 @@ def make_handler(engine):
             })
 
         def do_POST(self):
-            if not engine.ready:
-                return self._json(503, {"error": "model loading", "status": "loading"})
+            try:
+                self._post()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:
+                self._json(500, {"ok": False, "error": str(exc)})
+
+        def _post(self):
             u = urlparse(self.path)
             qs = parse_qs(u.query)
             body = self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))
+            if not engine.ready:
+                return self._json(503, {"error": "model loading", "status": "loading"})
 
             if u.path == "/stream/start":
                 info = json.loads(body.decode("utf-8") or "{}")
@@ -428,9 +451,6 @@ def make_handler(engine):
                 with sess.lock:
                     sess.append_pcm(pcm, float((qs.get("endSec") or ["0"])[0]))
                     res = sess.process_step(engine)
-
-
-
                     generation = (qs.get("generation") or [""])[0]
                     after = int((qs.get("afterRevision") or ["0"])[0]) if generation == sess.generation else 0
                     res["segments"] = [seg for seg in sess.segment_cache.values() if seg["revision"] > after]

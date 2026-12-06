@@ -67,10 +67,7 @@ class WhisperAsrSubtitleProvider {
         this.sentenceSeqMap.clear();
 
         this.lastWarnAt = 0;
-        const sid = this.streamId;
-        this.readyPromise = asrManager.ensureStarted()
-            .then(() => this.running && this.streamId === sid ? asrManager.startStream(sid, this.stationConfig.station) : null)
-            .catch((err) => console.error(`[WhisperASR] startStream pending (${this.streamId}):`, err && err.message));
+        this.readyPromise = null;
 
         const ff = spawn(asrManager.ffmpegPath, [
             '-loglevel', 'error', '-probesize', '32', '-analyzeduration', '0', '-f', 'mp3', '-i', 'pipe:0',
@@ -112,8 +109,20 @@ class WhisperAsrSubtitleProvider {
         this.inFlight = true;
         const sid = this.streamId;
         try {
-            if (this.readyPromise) await this.readyPromise;
             while (this.running && this.streamId === sid && (this.pendingPcm.length || this.workerHasPending)) {
+                try {
+                    if (!this.readyPromise) this.readyPromise = asrManager.startStream(sid, this.stationConfig.station);
+                    await this.readyPromise;
+                } catch (err) {
+                    this.readyPromise = null;
+                    if (this.running && Date.now() - this.lastWarnAt > 15000) {
+                        this.lastWarnAt = Date.now();
+                        console.error(`[WhisperASR] ${this.stationConfig.station}: ${err.message}`);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 1000));
+                    continue;
+                }
+                if (!this.running || this.streamId !== sid) break;
                 let batch = Buffer.concat(this.pendingPcm);
                 if (batch.length > MAX_PENDING_BYTES) {
                     this.droppedAudioSec += (batch.length - MAX_PENDING_BYTES) / (PCM_RATE * 4);
@@ -125,14 +134,7 @@ class WhisperAsrSubtitleProvider {
                     const res = await asrManager.pushStreamChunk(sid, batch, endSec, this.stationConfig.station, this.workerRevision, this.workerGeneration);
                     if (!this.running || this.streamId !== sid || !res) continue;
                     if (res.ok === false || !Array.isArray(res.segments)) {
-                        if (Date.now() - this.lastWarnAt > 5000) {
-                            this.lastWarnAt = Date.now();
-                            console.warn(`[WhisperASR] worker not ready (${sid}):`, res.error || res.status || res.httpStatus);
-                        }
-                        if (batch.length) this.pendingPcm.unshift(batch);
-                        await asrManager.ensureStarted().catch(() => {});
-                        await new Promise((r) => setTimeout(r, 250));
-                        continue;
+                        throw new Error(res.error || res.status || `ASR push failed: ${res.httpStatus}`);
                     }
                     if (res.generation && res.generation !== this.workerGeneration) {
                         this.sentenceSeqMap.clear();
@@ -154,11 +156,14 @@ class WhisperAsrSubtitleProvider {
                         if (s.isFinal !== false) this.sentenceSeqMap.delete(s.sentenceId);
                     }
                 } catch (err) {
-                    if (this.running) console.error(`[WhisperASR] push error (${sid}):`, err && err.message);
+                    if (this.running && Date.now() - this.lastWarnAt > 15000) {
+                        this.lastWarnAt = Date.now();
+                        console.error(`[WhisperASR] ${this.stationConfig.station}: ${err.message}`);
+                    }
                     if (this.running && this.streamId === sid) {
                         if (batch.length) this.pendingPcm.unshift(batch);
                         await asrManager.ensureStarted().catch(() => {});
-                        await new Promise((r) => setTimeout(r, 250));
+                        await new Promise((r) => setTimeout(r, 1000));
                     }
                 }
             }

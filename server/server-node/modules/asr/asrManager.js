@@ -29,6 +29,7 @@ class AsrManager {
         this.workerScript = path.resolve(__dirname, '../../../ASR_Server/asr_worker.py');
         this.child = null;
         this.starting = null;
+        this.stopping = false;
     }
 
     _request(method, urlPath, body = null, contentType = 'application/json', timeout = 30000) {
@@ -38,6 +39,9 @@ class AsrManager {
             const req = http.request({ hostname: this.host, port: this.port, path: urlPath, method, headers, timeout }, (res) => {
                 const chunks = [];
                 res.on('data', (c) => chunks.push(c));
+                res.on('error', reject);
+                res.on('aborted', () => reject(new Error('ASR worker response interrupted')));
+                res.on('close', () => { if (!res.complete) reject(new Error('ASR worker response closed')); });
                 res.on('end', () => {
                     const txt = Buffer.concat(chunks).toString('utf8');
                     try { resolve({ status: res.statusCode, data: JSON.parse(txt) }); }
@@ -67,8 +71,9 @@ class AsrManager {
 
     async _start() {
         const cur = await this.health();
-        if (cur.ready || cur.status === 'loading') return cur;
-        if (this.child && this.child.exitCode === null && !this.child.killed) return { ready: false, status: 'starting' };
+        if (cur.ready) return cur;
+        if (cur.status === 'error') throw new Error(cur.error || 'ASR model failed to load');
+        if (cur.status === 'loading' || (this.child && this.child.exitCode === null && !this.child.killed)) return this._waitUntilReady();
         if (!fs.existsSync(this.workerScript)) throw new Error(`ASR worker not found: ${this.workerScript}`);
 
         const env = {
@@ -77,18 +82,39 @@ class AsrManager {
             ASR_HOST: this.host,
             ASR_PORT: String(this.port),
             ASR_MODEL_ID: this.modelId,
-            ASR_MODEL_DIR: this.modelDir
+            ASR_MODEL_DIR: this.modelDir,
+            TRANSFORMERS_VERBOSITY: 'error',
+            HF_HUB_DISABLE_PROGRESS_BARS: '1',
+            TOKENIZERS_PARALLELISM: 'false'
         };
         const child = spawn(this.pythonPath, [this.workerScript], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         this.child = child;
+        this.startError = null;
         child.stdout.on('data', (b) => { const s = b.toString('utf8').trim(); if (s) console.log(s); });
         child.stderr.on('data', (b) => { const s = b.toString('utf8').trim(); if (s) console.error(s); });
         child.on('exit', () => { if (this.child === child) this.child = null; });
-        return { ready: false, status: 'starting' };
+        child.on('error', (err) => { this.startError = err; });
+        await new Promise((resolve) => setTimeout(resolve, 15000));
+        return this._waitUntilReady();
     }
 
-    startStream(streamId, station = 'FRANCEINFO') {
-        return this._request('POST', '/stream/start', { streamId, station }, 'application/json', 5000).then((r) => r.data);
+    async _waitUntilReady() {
+        const deadline = Date.now() + 300000;
+        while (!this.stopping && Date.now() < deadline) {
+            if (this.startError) throw this.startError;
+            const state = await this.health();
+            if (state.ready) return state;
+            if (state.status === 'error') throw new Error(state.error || 'ASR model failed to load');
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error(this.stopping ? 'ASR worker stopped' : 'ASR worker readiness timeout');
+    }
+
+    async startStream(streamId, station = 'FRANCEINFO') {
+        await this.ensureStarted();
+        const { status, data } = await this._request('POST', '/stream/start', { streamId, station }, 'application/json', 5000);
+        if (status !== 200 || !data.ok) throw new Error(data.error || 'ASR stream start failed');
+        return data;
     }
 
     pushStreamChunk(streamId, pcmBuf, endSec, station = 'FRANCEINFO', afterRevision = 0, generation = '') {
@@ -110,6 +136,7 @@ class AsrManager {
     }
 
     shutdown() {
+        this.stopping = true;
         if (this.child) { try { this.child.kill(); } catch (_) { } this.child = null; }
     }
 }

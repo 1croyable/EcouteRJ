@@ -33,13 +33,13 @@ EcouteRJ is a lightweight and user-focused WeChat Mini-Program designed to help 
 
 Starting `server/server-node/bin/www` starts all six station collectors, even with no listeners. Each station retains 300 seconds of audio and 360 seconds of recognized subtitles. Listener disconnects do not stop transcription or clear the station caches. The stations share one model and its GPU inference FIFO; each station has its own audio backlog and sentence state.
 
-The client receives a `subtitle_snapshot` on connection, covering the sentence intersecting its playback anchor and all later cached sentences. Subsequent `subtitle` revisions are pushed immediately over WebSocket. The client caches future sentences without displaying them, and reveals them when playback reaches that sentence. Reconnects request a fresh snapshot from the current playback time. Newly displayed phrase groups enter 50 ms apart, including across line breaks.
+The start response includes cached subtitles, and WebSocket supplies a `subtitle_snapshot` and subsequent `subtitle` revisions. The client keeps received subtitles until playback is closed, with no age or line-count eviction. A separate frontend clock controls which sentences have been revealed; rewinding the user's audio changes highlighting without hiding later subtitles. Reconnects replay available subtitles from the session's initial playback time. View updates send changed lines rather than the entire accumulated transcript. Newly displayed phrase groups enter 50 ms apart, including across line breaks.
 
 PCM is submitted every 250 ms and coalesced while inference is busy. The model processes 5.2-second windows from the oldest pending audio; longer backlogs are retained instead of being truncated to the context window. Audio retries are deduplicated and unacknowledged subtitle revisions are replayed. Backlogs are bounded to 300 seconds; overflow is reported as dropped audio.
 
 `GET /live-stream/stations` exposes `stats.asrLagSec` (audio head minus processed audio), `stats.asr.queueWaitMs`, `inferMs`, `pendingAudioSec`, `workerBufferedSec`, and dropped-audio counters. These distinguish inference/queue delays from client rendering delays. A five-second playback delay only covers recognition if the shared GPU can sustain all six stations. A cold server needs time to load the model and build its initial caches.
 
-After changing this pipeline, restart both the Node server and the Python ASR worker, and recompile the mini-program.
+A newly spawned worker gets 15 seconds to initialize, then health checks wait for the model to report ready before transcription starts. Transformers warnings and progress bars are disabled. After changing this pipeline, restart both the Node server and the Python ASR worker, and recompile the mini-program.
 
 ## 🌟 Unique Aspects &#x20;
 

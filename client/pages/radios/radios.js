@@ -4,9 +4,7 @@ const { API_BASE } = require('../../config');
 const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
-const MAX_SUBTITLE_COUNT = 500;
 const SUB_RETURN_MS = 2000;
-const SUBTITLE_POOL_SEC = 360;
 const GROUP_ENTRY_DELAY_MS = 50;
 
 const LEXICAL_ELISIONS = new Set([
@@ -123,6 +121,7 @@ const toViewSubtitle = (line, previous, entrySchedule = { next: 0, groups: new M
   tokens: line.tokens,
   needsLayout: !previous || previous.needsLayout || previous.layoutKey !== JSON.stringify(line.tokens),
   layoutKey: JSON.stringify(line.tokens),
+  viewKey: JSON.stringify([line.text, line.fullText, line.streamStart, line.streamEnd, line.tokens]),
 
   renderWords: line.tokens.reduce((out, group, gIdx) => {
     group.forEach((w, iIdx) => {
@@ -370,6 +369,14 @@ Page({
     return this._playStreamOrigin || 0;
   },
 
+  _getFrontendStreamSec() {
+    const clockSec = Number.isFinite(this._frontendOrigin)
+      ? this._frontendOrigin + Math.max(0, (Date.now() - this._frontendWallStartMs) / 1000)
+      : (this._subtitleDisplaySec || 0);
+    this._subtitleDisplaySec = Math.max(this._subtitleDisplaySec || 0, clockSec);
+    return this._subtitleDisplaySec;
+  },
+
   _getLiveHeadSec() {
     let head = this._latestLiveStreamSec || 0;
     if (this._liveWallStartMs && this._liveBaseSec !== null) {
@@ -413,13 +420,13 @@ Page({
     this._uiTimer = setInterval(() => {
       if (!this.sid) return;
       this._syncLiveLag();
-      if (!this.data.isPlaying || this._isPaused) return;
       const streamSec = this._getCurrentStreamSec();
+      this._syncSubtitles(streamSec);
+      if (!this.data.isPlaying || this._isPaused) return;
       const rel = Math.max(0, streamSec - (this._initialStreamSec || 0));
       const elapsedText = this.formatDuration(rel);
       if (elapsedText !== this.data.elapsedText) this.setData({ elapsedText });
       this._recordStats(rel);
-      this._syncSubtitles(streamSec);
     }, 100);
   },
 
@@ -507,6 +514,10 @@ Page({
       this._baseCtxTime = startAt;
       this._playStreamOrigin = segStart;
       if (this._initialStreamSec === null) this._initialStreamSec = seg.startSec;
+    }
+    if (!Number.isFinite(this._frontendOrigin)) {
+      this._frontendOrigin = segStart;
+      this._frontendWallStartMs = Date.now() + Math.max(0, startAt - now) * 1000;
     }
 
     if (trim > 0) src.start(startAt, trim);
@@ -846,8 +857,10 @@ Page({
   _resetSubtitles(statusText = '字幕加载中...') {
     this._clearSubReturnTimer();
     this._segments = [];
-    this._segMap = {};
     this._subtitlePool = new Map();
+    this._subtitleDisplaySec = 0;
+    this._frontendOrigin = null;
+    this._frontendWallStartMs = 0;
     this._visibleCount = 0;
     this._lastVisTailKey = '';
     this._subManual = false;
@@ -884,7 +897,7 @@ Page({
     const refIdx = Math.min(activeIdx, segs.length - 1);
     const cutoffSeq = segs[refIdx].parentSeq;
     let end = refIdx + 1;
-    while (end < segs.length && segs[end].parentSeq <= cutoffSeq) end += 1;
+    while (end < segs.length && segs[end].parentSeq === cutoffSeq) end += 1;
     return segs.slice(0, end);
   },
 
@@ -902,15 +915,15 @@ Page({
       const old = pool.get(seg.seq);
       if (old && Number.isFinite(seg.revision) && Number.isFinite(old.revision) && seg.revision < old.revision) continue;
       const segSig = JSON.stringify([seg.text, seg.isFinal, seg.words, seg.tokens]);
-      if (this._segMap[seg.seq] === segSig) {
-        pool.set(seg.seq, seg);
+      if (old && old.signature === segSig) {
+        old.revision = seg.revision;
         continue;
       }
       const lines = splitSegmentToLines(seg, maxLinePx, fontPx, rpxToPx);
       if (!lines.length) continue;
-      pool.set(seg.seq, seg);
+      pool.set(seg.seq, { revision: seg.revision, signature: segSig });
 
-      if (this._segMap[seg.seq] !== undefined) {
+      if (old) {
         const firstIdx = this._segments.findIndex((x) => x.parentSeq === seg.seq);
         const count = this._segments.filter((x) => x.parentSeq === seg.seq).length;
         if (firstIdx !== -1) this._segments.splice(firstIdx, count, ...lines);
@@ -918,32 +931,13 @@ Page({
       } else {
         this._segments.push(...lines);
       }
-      this._segMap[seg.seq] = segSig;
       changed = true;
     }
 
     if (!changed) return;
 
-    const newestEnd = Math.max(...Array.from(pool.values(), (seg) => seg.streamEnd));
-    for (const [seq, seg] of pool) {
-      if (seg.streamEnd < newestEnd - SUBTITLE_POOL_SEC) {
-        pool.delete(seq);
-        delete this._segMap[seq];
-      }
-    }
-    this._segments = this._segments.filter((line) => pool.has(line.parentSeq))
-      .sort((a, b) => a.streamStart - b.streamStart || a.parentSeq - b.parentSeq);
-
-    while (this._segments.length > MAX_SUBTITLE_COUNT && pool.size > 1) {
-      const seq = this._segments[0].parentSeq;
-      pool.delete(seq);
-      delete this._segMap[seq];
-      this._segments = this._segments.filter((line) => line.parentSeq !== seq);
-    }
-
-
-
-    this._syncSubtitles(this._getCurrentStreamSec());
+    this._segments.sort((a, b) => a.streamStart - b.streamStart || a.parentSeq - b.parentSeq);
+    this._syncSubtitles(this._getCurrentStreamSec(), true);
   },
 
   _syncSubtitles(streamSec, forceList = false) {
@@ -956,23 +950,18 @@ Page({
       idx = nextIdx === -1 ? segs.length - 1 : nextIdx - 1;
     }
 
-    if (idx < 0) {
-      if (this.data.subtitleList.length) {
-        this._lastVisTailKey = '';
-        this._rSubIdx = -1;
-        this._visibleCount = 0;
-        this.setData({ subtitleList: [], subtitleState: 'loading', activeSubIdx: -1, activeWordIndex: -1 });
-      }
-      return;
-    }
-
-    const visible = this._getVisibleSegments(idx);
+    this._subtitleDisplaySec = Math.max(this._getFrontendStreamSec(), streamSec);
+    let displayIdx = segs.length - 1;
+    while (displayIdx >= 0 && segs[displayIdx].streamStart > this._subtitleDisplaySec) displayIdx--;
+    if (displayIdx < 0) return;
+    const visible = this._getVisibleSegments(displayIdx);
     this._visibleCount = visible.length;
-    const visTailKey = JSON.stringify(visible.map((line) => [line.seq, line.text, line.fullText, line.tokens]));
+    const tail = visible[visible.length - 1];
+    const visTailKey = `${visible.length}|${tail.seq}|${tail.text}`;
     const listChg = forceList || visTailKey !== this._lastVisTailKey;
 
     const cur = segs[idx];
-    const words = cur.words || [];
+    const words = cur ? cur.words || [] : [];
     let wIdx = -1;
     if (words.length) {
       if (streamSec > words[words.length - 1].streamEnd) wIdx = words.length;
@@ -985,7 +974,7 @@ Page({
       }
     }
 
-    const shouldFollow = !this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused;
+    const shouldFollow = idx >= 0 && !this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused;
     const targetScrollY = shouldFollow ? this._getSnapY(idx) : this.data.subScrollY;
     const scrollChg = shouldFollow && targetScrollY !== this.data.subScrollY;
     const subChg = this._rSubIdx !== idx || this.data.subtitleState !== 'ready';
@@ -995,10 +984,22 @@ Page({
     let layoutVersion;
     if (listChg) {
       patch.subtitleState = 'ready';
-      const previous = new Map((this.data.subtitleList || []).map((line) => [line.seq, line]));
+      const previousList = this.data.subtitleList || [];
+      const previous = new Map(previousList.map((line) => [line.seq, line]));
       const entrySchedule = { next: 0, groups: new Map() };
-      patch.subtitleList = visible.map((line) => toViewSubtitle(line, previous.get(line.seq), entrySchedule));
-      layoutVersion = this._subtitleLayoutVersion = (this._subtitleLayoutVersion || 0) + 1;
+      if (visible.length < previousList.length) {
+        patch.subtitleList = visible.map((line) => toViewSubtitle(line, previous.get(line.seq), entrySchedule));
+      } else {
+        visible.forEach((line, index) => {
+          const viewKey = JSON.stringify([line.text, line.fullText, line.streamStart, line.streamEnd, line.tokens]);
+          if (!previousList[index] || previousList[index].seq !== line.seq || previousList[index].viewKey !== viewKey) {
+            patch[`subtitleList[${index}]`] = toViewSubtitle(line, previous.get(line.seq), entrySchedule);
+          }
+        });
+      }
+      if (Object.keys(patch).some((key) => key.startsWith('subtitleList'))) {
+        layoutVersion = this._subtitleLayoutVersion = (this._subtitleLayoutVersion || 0) + 1;
+      }
       this._lastVisTailKey = visTailKey;
     }
     if (subChg) {
@@ -1011,7 +1012,7 @@ Page({
       patch.subScrollY = targetScrollY;
     }
     this._rWordIdx = wIdx;
-    this.setData(patch, listChg ? () => this._layoutSubtitleWords(layoutVersion) : undefined);
+    this.setData(patch, layoutVersion ? () => this._layoutSubtitleWords(layoutVersion) : undefined);
   },
 
   _layoutSubtitleWords(version) {
@@ -1185,7 +1186,7 @@ Page({
         retry();
       }, 2500);
 
-      const fromSec = this._playStreamOrigin !== null ? this._getCurrentStreamSec() : null;
+      const fromSec = Number.isFinite(this._initialStreamSec) ? this._initialStreamSec : null;
       const url = fromSec === null ? wsUrl : `${wsUrl}&fromStreamSec=${encodeURIComponent(fromSec)}`;
       const sock = wx.connectSocket({ url });
       this._ws = sock;
@@ -1221,6 +1222,9 @@ Page({
           if (st && st !== String(this.data.activeStation || '').toUpperCase()) return;
           if (Number.isFinite(msg.liveHeadSec)) {
             this._latestLiveStreamSec = Math.max(this._latestLiveStreamSec || 0, msg.liveHeadSec);
+          }
+          if (!Number.isFinite(this._frontendOrigin) && Number.isFinite(msg.playbackAnchorSec)) {
+            this._subtitleDisplaySec = Math.max(this._subtitleDisplaySec || 0, msg.playbackAnchorSec);
           }
           this._upsertSubtitles(msg.type === 'subtitle_snapshot' ? msg.segments : [msg.segment]);
         }
@@ -1387,8 +1391,10 @@ Page({
     this._tappedToken = null;
     this._audioCache = [];
     this._segments = [];
-    this._segMap = {};
     this._subtitlePool = new Map();
+    this._subtitleDisplaySec = 0;
+    this._frontendOrigin = null;
+    this._frontendWallStartMs = 0;
     this._visibleCount = 0;
     this._lastVisTailKey = '';
     this._cachePlayIdx = null;
@@ -1458,6 +1464,9 @@ Page({
 
       this.sid = info.sid;
       this.segmentBaseUrl = info.segmentBaseUrl;
+      this._subtitleDisplaySec = Number(info.playbackAnchorSec) || 0;
+      this._latestLiveStreamSec = Number(info.liveHeadSec) || 0;
+      this._upsertSubtitles(info.subtitles);
 
       const wsReady = this._connectWs(info.wsUrl, token);
       const firstSeg = this._fetchSegment(gen, true);
@@ -1516,7 +1525,10 @@ Page({
     this._token = this._gen = 0;
     this._sources = [];
     this._segments = [];
-    this._segMap = {};
+    this._subtitlePool = new Map();
+    this._subtitleDisplaySec = 0;
+    this._frontendOrigin = null;
+    this._frontendWallStartMs = 0;
     this._audioCache = [];
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;

@@ -49,6 +49,9 @@ router.get('/start', (req, res) => {
         model: session.model,
         minDelaySec: MIN_DELAY_SEC,
         delaySec,
+        playbackAnchorSec: session.playbackAnchorSec,
+        liveHeadSec: Math.round(session.channel.audioCursorMs) / 1000,
+        subtitles: session.channel.getSubtitlesFor(session),
         segmentBaseUrl: `${base}/live-stream/segment?station=${stLower}&sid=${sidEnc}`,
         wsUrl: `${wsBase}/live-stream/ws?sid=${sidEnc}`
     });
