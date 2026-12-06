@@ -30,24 +30,26 @@ class AsrManager {
         this.child = null;
         this.starting = null;
         this.stopping = false;
+        this.agent = new http.Agent({ keepAlive: true, maxSockets: 16, maxFreeSockets: 8 });
     }
 
     _request(method, urlPath, body = null, contentType = 'application/json', timeout = 30000) {
         const buf = body == null ? null : (Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body), 'utf8'));
         const headers = buf ? { 'Content-Type': contentType, 'Content-Length': buf.length } : {};
         return new Promise((resolve, reject) => {
-            const req = http.request({ hostname: this.host, port: this.port, path: urlPath, method, headers, timeout }, (res) => {
+            const req = http.request({ hostname: this.host, port: this.port, path: urlPath, method, headers, timeout, agent: this.agent }, (res) => {
                 const chunks = [];
                 res.on('data', (c) => chunks.push(c));
                 res.on('error', reject);
                 res.on('aborted', () => reject(new Error('ASR worker response interrupted')));
                 res.on('close', () => { if (!res.complete) reject(new Error('ASR worker response closed')); });
                 res.on('end', () => {
-                    const txt = Buffer.concat(chunks).toString('utf8');
+                    const txt = (chunks.length === 1 ? chunks[0] : Buffer.concat(chunks)).toString('utf8');
                     try { resolve({ status: res.statusCode, data: JSON.parse(txt) }); }
                     catch (_) { resolve({ status: res.statusCode, data: { raw: txt } }); }
                 });
             });
+            req.setNoDelay(true);
             req.on('timeout', () => { req.destroy(); reject(new Error('ASR worker timeout')); });
             req.on('error', reject);
             if (buf) req.write(buf);
@@ -137,6 +139,7 @@ class AsrManager {
 
     shutdown() {
         this.stopping = true;
+        this.agent.destroy();
         if (this.child) { try { this.child.kill(); } catch (_) { } this.child = null; }
     }
 }

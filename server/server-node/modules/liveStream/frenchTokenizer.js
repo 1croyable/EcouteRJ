@@ -165,10 +165,7 @@ function groupWordsToTokens(words) {
 
         const group = [];
         for (let k = 0; k < matchLen; k++) {
-            group.push({
-                ...words[i + k],
-                wIdx: i + k
-            });
+            group.push(i + k);
         }
         tokens.push(group);
         i += matchLen;

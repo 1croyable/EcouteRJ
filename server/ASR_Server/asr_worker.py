@@ -27,7 +27,7 @@ warnings.filterwarnings("ignore", module=r"transformers\..*")
 SAMPLE_RATE = 16000
 MAX_WINDOW_SEC = 5.2
 MIN_INFER_SEC = 0.8
-INFER_STEP_SEC = 0.25
+WINDOW_GROW_SEC = 0.25
 MAX_PENDING_SEC = 300
 LEFT_CONTEXT_SEC = 0.6
 RIGHT_GUARD_SEC = 0.2
@@ -189,7 +189,7 @@ class StreamSession:
             "queueWaitMs": queue_wait_ms, "latencyMs": infer_ms + queue_wait_ms,
             "audioEndSec": r3(win_end), "committedSec": r3(self.committed),
             "bufferedSec": r3(max(0, buffered_end - win_end)),
-            "hasPending": buffered_end - win_end >= INFER_STEP_SEC - 1e-6,
+            "hasPending": buffered_end - win_end > 1e-6,
             "droppedAudioSec": r3(self.dropped_audio_sec), **extra
         }
 
@@ -199,21 +199,27 @@ class StreamSession:
         win_end = (self.origin or 0.0) + win_dur
 
         if (self.last_step_end is None and win_dur < MIN_INFER_SEC) or (
-            self.last_step_end is not None and win_end - self.last_step_end < INFER_STEP_SEC - 1e-6
+            self.last_step_end is not None and win_end <= self.last_step_end + 1e-6
             and len(self.buf) <= len(window)
         ):
             return self._result(self.last_step_end if self.last_step_end is not None else (self.origin or 0), hasPending=False)
 
         tail = window[-min(len(window), int(PAUSE_SEC * SAMPLE_RATE)):]
-        paused = float(np.sqrt(np.mean(np.square(tail)))) < SILENCE_RMS
+        paused = float(np.dot(tail, tail)) < SILENCE_RMS ** 2 * len(tail)
         pending_start = int(max(0.0, self.committed - self.origin) * SAMPLE_RATE)
         pending = window[pending_start:]
 
         frame_size = int(0.02 * SAMPLE_RATE)
-        has_pending_speech = any(
-            float(np.sqrt(np.mean(np.square(pending[i:i + frame_size])))) >= SILENCE_RMS
-            for i in range(0, pending.size, frame_size)
-        )
+        first_frame = pending[:frame_size]
+        has_pending_speech = bool(first_frame.size) and float(np.dot(first_frame, first_frame)) >= SILENCE_RMS ** 2 * first_frame.size
+        if not has_pending_speech and pending.size > frame_size:
+            remaining = pending[frame_size:]
+            full_size = remaining.size // frame_size * frame_size
+            frames = remaining[:full_size].reshape(-1, frame_size)
+            has_pending_speech = bool(np.any(np.einsum("ij,ij->i", frames, frames) >= SILENCE_RMS ** 2 * frame_size))
+            remainder = remaining[full_size:]
+            if not has_pending_speech and remainder.size:
+                has_pending_speech = float(np.dot(remainder, remainder)) >= SILENCE_RMS ** 2 * remainder.size
         if not has_pending_speech:
             self.last_step_end = win_end
             self.committed = max(self.committed, win_end)
@@ -255,7 +261,7 @@ class StreamSession:
             if deferred_start is not None and deferred_start > self.origin + LEFT_CONTEXT_SEC:
                 retain_from = deferred_start - LEFT_CONTEXT_SEC
             elif deferred_start is not None and self.window_sec < 30:
-                self.window_sec = min(30, self.window_sec + INFER_STEP_SEC)
+                self.window_sec = min(30, self.window_sec + WINDOW_GROW_SEC)
             else:
                 self.committed = max(self.committed, cutoff)
 
@@ -386,11 +392,13 @@ class WhisperCudaEngine:
 
 def make_handler(engine):
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
         def log_message(self, *_args):
             pass
 
         def _json(self, code, data):
-            raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
@@ -456,7 +464,7 @@ def make_handler(engine):
                     res = sess.process_step(engine)
                     generation = (qs.get("generation") or [""])[0]
                     after = int((qs.get("afterRevision") or ["0"])[0]) if generation == sess.generation else 0
-                    res["segments"] = [seg for seg in sess.segment_cache.values() if seg["revision"] > after]
+                    res["segments"] = [] if after == sess.revision else [seg for seg in sess.segment_cache.values() if seg["revision"] > after]
                     res["revision"] = sess.revision
                     res["generation"] = sess.generation
                 return self._json(200, res)

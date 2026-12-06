@@ -5,24 +5,8 @@ const asrManager = require('../asr/asrManager');
 
 const PCM_RATE = 16000;
 
-const STEP_BYTES = PCM_RATE * 4 / 4;
 const MAX_PENDING_BYTES = PCM_RATE * 4 * 300;
 const r3 = (n) => Math.round(n * 1000) / 1000;
-
-function projectSegmentToPlayback(segment, playbackAnchorSec) {
-    const anchor = Number(playbackAnchorSec || 0);
-    const shift = (w) => ({ ...w, start: r3(w.streamStart - anchor), end: r3(w.streamEnd - anchor) });
-    const rawTokens = Array.isArray(segment.tokens) ? segment.tokens : groupWordsToTokens(segment.words || []);
-    return {
-        ...segment,
-        isFinal: segment.isFinal !== false,
-        start: r3(segment.streamStart - anchor),
-        end: r3(segment.streamEnd - anchor),
-        words: (segment.words || []).map(shift),
-        tokens: rawTokens.map((g) => g.map(shift)),
-        latencyMs: segment.latencyMs || 0
-    };
-}
 
 class WhisperAsrSubtitleProvider {
     constructor(stationConfig, onSegmentCallback) {
@@ -32,12 +16,12 @@ class WhisperAsrSubtitleProvider {
         this.seq = 0;
         this.streamId = null;
         this.ffmpeg = null;
-        this.pcmChunks = [];
-        this.pcmBytes = 0;
+        this.pcmRemainder = Buffer.alloc(0);
         this.pcmOriginSec = 0;
         this.totalSamples = 0;
         this.inFlight = false;
         this.pendingPcm = [];
+        this.pendingBytes = 0;
         this.pendingEndSec = 0;
         this.sentenceSeqMap = new Map();
         this.processedEndSec = 0;
@@ -52,12 +36,12 @@ class WhisperAsrSubtitleProvider {
         if (this.running) return;
         this.running = true;
         this.streamId = `${this.stationConfig.station.toLowerCase()}-${randomUUID().slice(0, 8)}`;
-        this.pcmChunks = [];
-        this.pcmBytes = 0;
+        this.pcmRemainder = Buffer.alloc(0);
         this.pcmOriginSec = r3(initialStreamTimeMs / 1000);
         this.totalSamples = 0;
         this.inFlight = false;
         this.pendingPcm = [];
+        this.pendingBytes = 0;
         this.pendingEndSec = 0;
         this.processedEndSec = this.pcmOriginSec;
         this.workerHasPending = false;
@@ -78,19 +62,15 @@ class WhisperAsrSubtitleProvider {
 
         ff.stdout.on('data', (chunk) => {
             if (!this.running || !chunk.length) return;
-            this.pcmChunks.push(chunk);
-            this.pcmBytes += chunk.length;
-            while (this.pcmBytes >= STEP_BYTES) {
-                const merged = Buffer.concat(this.pcmChunks, this.pcmBytes);
-                const slice = merged.subarray(0, STEP_BYTES);
-                const rem = merged.subarray(STEP_BYTES);
-                this.pcmChunks = rem.length ? [rem] : [];
-                this.pcmBytes = rem.length;
-                this.totalSamples += slice.length / 4;
-                this.pendingPcm.push(Buffer.from(slice));
-                this.pendingEndSec = r3(this.pcmOriginSec + this.totalSamples / PCM_RATE);
-                if (!this.inFlight) this._drain();
-            }
+            const pcm = this.pcmRemainder.length ? Buffer.concat([this.pcmRemainder, chunk]) : chunk;
+            const alignedBytes = pcm.length - pcm.length % 4;
+            this.pcmRemainder = alignedBytes < pcm.length ? Buffer.from(pcm.subarray(alignedBytes)) : Buffer.alloc(0);
+            if (!alignedBytes) return;
+            this.totalSamples += alignedBytes / 4;
+            this.pendingPcm.push(alignedBytes === pcm.length ? pcm : pcm.subarray(0, alignedBytes));
+            this.pendingBytes += alignedBytes;
+            this.pendingEndSec = this.pcmOriginSec + this.totalSamples / PCM_RATE;
+            if (!this.inFlight) this._drain();
         });
 
         ff.stderr.on('data', (b) => { const m = b.toString('utf8').trim(); if (m) console.error(`[WhisperASR][ffmpeg] ${m}`); });
@@ -98,10 +78,13 @@ class WhisperAsrSubtitleProvider {
         ff.on('exit', () => { if (this.ffmpeg === ff) { this.ffmpeg = null; this.stop(); } });
     }
 
-    onAudioChunk(chunkBuffer) {
-        if (this.running && chunkBuffer && chunkBuffer.length && this.ffmpeg && !this.ffmpeg.stdin.destroyed) {
-            try { this.ffmpeg.stdin.write(chunkBuffer); } catch (_) { }
-        }
+    onAudioFrames(frames) {
+        if (!this.running || !this.ffmpeg || this.ffmpeg.stdin.destroyed) return;
+        const input = this.ffmpeg.stdin;
+        input.cork();
+        try { for (const frame of frames) input.write(frame.buffer); }
+        catch (_) { }
+        finally { input.uncork(); }
     }
 
     async _drain() {
@@ -123,16 +106,20 @@ class WhisperAsrSubtitleProvider {
                     continue;
                 }
                 if (!this.running || this.streamId !== sid) break;
-                let batch = Buffer.concat(this.pendingPcm);
+                let batch = this.pendingPcm.length === 1 ? this.pendingPcm[0] : Buffer.concat(this.pendingPcm, this.pendingBytes);
                 if (batch.length > MAX_PENDING_BYTES) {
                     this.droppedAudioSec += (batch.length - MAX_PENDING_BYTES) / (PCM_RATE * 4);
                     batch = batch.subarray(batch.length - MAX_PENDING_BYTES);
                 }
                 const endSec = this.pendingEndSec;
                 this.pendingPcm = [];
+                this.pendingBytes = 0;
                 try {
+                    const requestAt = Date.now();
                     const res = await asrManager.pushStreamChunk(sid, batch, endSec, this.stationConfig.station, this.workerRevision, this.workerGeneration);
-                    if (!this.running || this.streamId !== sid || !res) continue;
+                    const requestMs = Date.now() - requestAt;
+                    if (!this.running || this.streamId !== sid) continue;
+                    if (!res) throw new Error('Empty ASR response');
                     if (res.ok === false || !Array.isArray(res.segments)) {
                         throw new Error(res.error || res.status || `ASR push failed: ${res.httpStatus}`);
                     }
@@ -142,12 +129,14 @@ class WhisperAsrSubtitleProvider {
                     }
                     this.workerRevision = res.revision || 0;
                     this.workerHasPending = res.hasPending === true;
-                    this.processedEndSec = Number.isFinite(res.audioEndSec) ? res.audioEndSec : endSec;
+                    const processedEndSec = Number.isFinite(res.audioEndSec) ? res.audioEndSec : endSec;
                     this.lastMetrics = {
                         inferMs: res.inferMs || 0, queueWaitMs: res.queueWaitMs || 0,
                         latencyMs: res.latencyMs || 0, workerBufferedSec: res.bufferedSec || 0,
-                        workerDroppedAudioSec: res.droppedAudioSec || 0
+                        workerDroppedAudioSec: res.droppedAudioSec || 0,
+                        requestMs, advancedAudioSec: r3(Math.max(0, processedEndSec - this.processedEndSec))
                     };
+                    this.processedEndSec = processedEndSec;
                     for (const s of res.segments) {
                         if (!s || !s.text) continue;
                         let seq = this.sentenceSeqMap.get(s.sentenceId);
@@ -161,7 +150,7 @@ class WhisperAsrSubtitleProvider {
                         console.error(`[WhisperASR] ${this.stationConfig.station}: ${err.message}`);
                     }
                     if (this.running && this.streamId === sid) {
-                        if (batch.length) this.pendingPcm.unshift(batch);
+                        if (batch.length) { this.pendingPcm.unshift(batch); this.pendingBytes += batch.length; }
                         await asrManager.ensureStarted().catch(() => {});
                         await new Promise((r) => setTimeout(r, 1000));
                     }
@@ -202,7 +191,7 @@ class WhisperAsrSubtitleProvider {
     getStats() {
         return {
             running: this.running,
-            inputEndSec: this.pendingEndSec,
+            inputEndSec: r3(this.pendingEndSec),
             processedEndSec: this.processedEndSec,
             pendingAudioSec: r3(Math.max(0, this.pendingEndSec - this.processedEndSec)),
             droppedAudioSec: r3(this.droppedAudioSec),
@@ -214,9 +203,9 @@ class WhisperAsrSubtitleProvider {
         this.running = false;
         const sid = this.streamId;
         this.streamId = null;
-        this.pcmChunks = [];
-        this.pcmBytes = 0;
+        this.pcmRemainder = Buffer.alloc(0);
         this.pendingPcm = [];
+        this.pendingBytes = 0;
         this.inFlight = false;
         if (this.ffmpeg) {
             try { this.ffmpeg.stdin.end(); } catch (_) { }
@@ -229,6 +218,5 @@ class WhisperAsrSubtitleProvider {
 
 module.exports = {
     WhisperAsrSubtitleProvider,
-    projectSegmentToPlayback,
     createSubtitleProvider: (stationConfig, cb) => new WhisperAsrSubtitleProvider(stationConfig, cb)
 };

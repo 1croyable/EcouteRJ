@@ -1,7 +1,7 @@
 const app = getApp();
 
 const { API_BASE } = require('../../config');
-const MIN_DELAY_SEC = 3;
+const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
 const SUB_RETURN_MS = 2000;
@@ -54,16 +54,16 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
   const words = Array.isArray(seg.words) ? seg.words : [];
   const rawTokens = (Array.isArray(seg.tokens) && seg.tokens.length)
     ? seg.tokens
-    : words.map((w, i) => [{ ...w, wIdx: i }]);
+    : words.map((_w, i) => [i]);
 
   const tokenPadPx = 6 * rpxToPx;
   const tokenGapPx = 6 * rpxToPx;
   let sourceWordIdx = 0;
   const groups = rawTokens.map((g) => g.map((w) => {
-    const src = (typeof w.streamStart === 'number') ? w : (words[w.wIdx] || {});
+    const src = (typeof w === 'number' ? words[w] : (typeof w.streamStart === 'number' ? w : words[w.wIdx] || w)) || {};
     return {
       id: `${seg.seq}-W${sourceWordIdx++}`,
-      word: w.word,
+      word: src.word,
       streamStart: typeof src.streamStart === 'number' ? src.streamStart : seg.streamStart,
       streamEnd: typeof src.streamEnd === 'number' ? src.streamEnd : seg.streamEnd
     };
@@ -96,17 +96,24 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
     }));
     const firstW = lineWords[0];
     const lastW = lineWords[lineWords.length - 1];
+    const text = lineWords.map((w) => w.word).join(' ');
+    const fullText = seg.text || '';
+    const streamStart = firstW ? firstW.streamStart : seg.streamStart;
+    const streamEnd = lastW ? lastW.streamEnd : seg.streamEnd;
+    const layoutKey = JSON.stringify(lineTokens);
     return {
       id: `${seg.id}-L${lineIdx}`,
       seq: `${seg.seq}-${lineIdx}`,
       parentSeq: seg.seq,
       isFinal: seg.isFinal !== false,
-      streamStart: firstW ? firstW.streamStart : seg.streamStart,
-      streamEnd: lastW ? lastW.streamEnd : seg.streamEnd,
-      text: lineWords.map((w) => w.word).join(' '),
-      fullText: seg.text || '',
+      streamStart,
+      streamEnd,
+      text,
+      fullText,
       words: lineWords,
-      tokens: lineTokens
+      tokens: lineTokens,
+      layoutKey,
+      viewKey: JSON.stringify([text, fullText, streamStart, streamEnd, lineTokens])
     };
   });
 };
@@ -119,9 +126,9 @@ const toViewSubtitle = (line, previous, entrySchedule = { next: 0, groups: new M
   text: line.text,
   fullText: line.fullText,
   tokens: line.tokens,
-  needsLayout: !previous || previous.needsLayout || previous.layoutKey !== JSON.stringify(line.tokens),
-  layoutKey: JSON.stringify(line.tokens),
-  viewKey: JSON.stringify([line.text, line.fullText, line.streamStart, line.streamEnd, line.tokens]),
+  needsLayout: !previous || previous.needsLayout || previous.layoutKey !== line.layoutKey,
+  layoutKey: line.layoutKey,
+  viewKey: line.viewKey,
 
   renderWords: line.tokens.reduce((out, group, gIdx) => {
     group.forEach((w, iIdx) => {
@@ -919,7 +926,7 @@ Page({
 
       const old = pool.get(seg.seq);
       if (old && Number.isFinite(seg.revision) && Number.isFinite(old.revision) && seg.revision < old.revision) continue;
-      const segSig = JSON.stringify([seg.text, seg.isFinal, seg.streamStart, seg.streamEnd, seg.words, seg.tokens]);
+      const segSig = Number.isFinite(seg.revision) ? seg.revision : JSON.stringify([seg.text, seg.isFinal, seg.streamStart, seg.streamEnd, seg.words, seg.tokens]);
       if (old && old.signature === segSig) {
         old.revision = seg.revision;
         continue;
@@ -1016,8 +1023,7 @@ Page({
         patch.subtitleList = visible.map((line) => toViewSubtitle(line, previous.get(line.seq), entrySchedule));
       } else {
         visible.forEach((line, index) => {
-          const viewKey = JSON.stringify([line.text, line.fullText, line.streamStart, line.streamEnd, line.tokens]);
-          if (!previousList[index] || previousList[index].seq !== line.seq || previousList[index].viewKey !== viewKey) {
+          if (!previousList[index] || previousList[index].seq !== line.seq || previousList[index].viewKey !== line.viewKey) {
             patch[`subtitleList[${index}]`] = toViewSubtitle(line, previous.get(line.seq), entrySchedule);
           }
         });

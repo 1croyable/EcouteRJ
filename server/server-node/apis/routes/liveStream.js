@@ -4,7 +4,7 @@ const { resolveStation, listStations } = require('../../modules/liveStream/stati
 const hub = require('../../modules/liveStream/LiveStreamHub');
 const { lookupFrenchTerm } = require('../../modules/liveStream/dictionaryService');
 
-const MIN_DELAY_SEC = hub.MIN_DELAY_SEC || 3;
+const MIN_DELAY_SEC = hub.MIN_DELAY_SEC || 5;
 const MAX_BUFFER_SEC = hub.MAX_BUFFER_SEC || 300;
 const router = express.Router();
 

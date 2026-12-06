@@ -3,10 +3,10 @@ const https = require('https');
 const { randomUUID } = require('crypto');
 const { resolveStation, STATIONS } = require('./stations');
 const { Mp3FrameExtractor } = require('./mp3FrameSync');
-const { createSubtitleProvider, projectSegmentToPlayback } = require('./subtitleEngine');
+const { createSubtitleProvider } = require('./subtitleEngine');
 const asrManager = require('../asr/asrManager');
 
-const MIN_DELAY_SEC = 3;
+const MIN_DELAY_SEC = 5;
 const RING_BUFFER_MS = 300 * 1000;
 const SUBTITLE_KEEP_SEC = 360;
 const WS_CLOSED_GRACE_MS = 30000;
@@ -88,7 +88,7 @@ class StationChannel {
                 const seedOriginMs = seedFrames.length ? seedFrames[0].streamTimeMs : this.audioCursorMs;
                 this.subtitleProvider.start(seedOriginMs);
                 if (seedFrames.length) {
-                    this.subtitleProvider.onAudioChunk(Buffer.concat(seedFrames.map((f) => f.buffer)), this.audioCursorMs);
+                    this.subtitleProvider.onAudioFrames(seedFrames);
                 }
                 this.transcriptionStartMs = null;
             }).catch(() => { if (version === this.subtitleStartVersion) this.subtitleRetryAt = Date.now() + 15000; })
@@ -150,10 +150,9 @@ class StationChannel {
                             }, 450);
                         }
                     } else {
-                        const aligned = Buffer.concat(extracted.map((f) => f.buffer));
                         try {
                             if (!this.subtitleProvider.running) this.onWsChanged();
-                            else this.subtitleProvider.onAudioChunk(aligned, this.audioCursorMs);
+                            else this.subtitleProvider.onAudioFrames(extracted);
                         } catch (err) {
                             console.error(`[LiveStreamHub] [${this.stationConfig.station}] subtitle chunk error:`, err && err.message);
                         }
@@ -273,8 +272,7 @@ class StationChannel {
         let first = this.segments.findIndex((s) => s.streamEnd >= minSec);
         if (first === -1) return [];
         return this.segments.slice(first)
-            .filter((s) => s.seq > afterSeq)
-            .map((s) => projectSegmentToPlayback(s, anchor));
+            .filter((s) => s.seq > afterSeq);
     }
 
     stop() {
@@ -372,7 +370,7 @@ class LiveSession {
         if (!this.ws || this.ws.readyState !== 1) return;
         if (!isUpdate && seg.seq <= this.lastPushedSeq) return;
         this.send({
-            type: 'subtitle', segment: projectSegmentToPlayback(seg, this.playbackAnchorSec),
+            type: 'subtitle', segment: seg,
             revision: seg.revision, liveHeadSec: round3(this.channel.audioCursorMs / 1000)
         });
         if (seg.seq > this.lastPushedSeq) this.lastPushedSeq = seg.seq;
