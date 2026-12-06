@@ -1,7 +1,7 @@
 const app = getApp();
 
 const { API_BASE } = require('../../config');
-const MIN_DELAY_SEC = 3;
+const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
 const MAX_SUBTITLE_COUNT = 500;

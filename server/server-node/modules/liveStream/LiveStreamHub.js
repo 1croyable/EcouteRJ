@@ -5,7 +5,7 @@ const { resolveStation } = require('./stations');
 const { Mp3FrameExtractor } = require('./mp3FrameSync');
 const { createSubtitleProvider, projectSegmentToPlayback } = require('./subtitleEngine');
 
-const MIN_DELAY_SEC = 3;
+const MIN_DELAY_SEC = 5;
 const RING_BUFFER_MS = 300 * 1000;
 const SUBTITLE_KEEP_SEC = 360;
 const WS_CLOSED_GRACE_MS = 3000;

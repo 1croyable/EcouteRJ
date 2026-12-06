@@ -15,8 +15,8 @@ import torch
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
 
 SAMPLE_RATE = 16000
-MAX_WINDOW_SEC = 4.5
-MIN_INFER_SEC = 1.4
+MAX_WINDOW_SEC = 5.2
+MIN_INFER_SEC = 1.2
 LEFT_CONTEXT_SEC = 0.6
 RIGHT_GUARD_SEC = 0.35
 SILENCE_RMS = 0.0035
@@ -94,7 +94,7 @@ class SentenceAssembler:
                 emitted.append(self._close(True))
 
         if self.words and len(self.words) > self.last_count:
-            if len(self.words) >= 4 or (self.words[-1]["streamEnd"] - self.words[0]["streamStart"]) >= 1.2:
+            if len(self.words) >= 3 or (self.words[-1]["streamEnd"] - self.words[0]["streamStart"]) >= 0.9:
                 emitted.append(self._close(False))
                 self.last_count = len(self.words)
         return emitted
@@ -129,7 +129,7 @@ class StreamSession:
     def process_step(self, engine):
         win_dur = len(self.buf) / float(SAMPLE_RATE)
         win_end = (self.origin or 0.0) + win_dur
-        if win_dur < MIN_INFER_SEC or (win_end - self.committed) < 1.1:
+        if win_dur < MIN_INFER_SEC or (win_end - self.committed) < 0.9:
             return {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0}
 
         tail = self.buf[-min(len(self.buf), int(1.5 * SAMPLE_RATE)):]
