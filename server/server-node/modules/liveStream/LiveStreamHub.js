@@ -106,8 +106,13 @@ class StationChannel {
                 const cutoff = this.audioCursorMs - RING_BUFFER_MS;
                 while (this.frames.length && this.frames[0].streamTimeMs < cutoff) this.frames.shift();
 
-                try { this.subtitleProvider.onAudioChunk(chunk, this.audioCursorMs); } catch (_) { }
-                if (extracted.length) this._wakeWaiters();
+                if (extracted.length) {
+                    const aligned = Buffer.concat(extracted.map((f) => f.buffer));
+                    try { this.subtitleProvider.onAudioChunk(aligned, this.audioCursorMs); } catch (err) {
+                        console.error(`[LiveStreamHub] [${this.stationConfig.station}] subtitle chunk error:`, err && err.message);
+                    }
+                    this._wakeWaiters();
+                }
             });
 
             res.on('end', () => { this.upstreamConnected = false; this._scheduleReconnect(2000); });
@@ -229,6 +234,8 @@ class StationChannel {
         try { this.upstreamReq && this.upstreamReq.destroy(); } catch (_) { }
         this.upstreamReq = this.upstreamRes = null;
         this.frames = [];
+        this.segments = [];
+        this.audioCursorMs = 0;
     }
 }
 

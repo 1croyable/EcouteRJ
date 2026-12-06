@@ -541,7 +541,7 @@ Page({
 
       this._decodeAudio(ctx, entry.arrayBuffer.slice(0)).then((buf) => {
         this._fetching = false;
-        if (gen !== this._gen || !this._wantPlay || this._isPaused || this._audioCtx !== ctx) return;
+        if (gen !== this._gen || !this._wantPlay || this._isPaused) return;
         const seg = {
           buffer: buf,
           lastFrameId: entry.lastFrameId,
@@ -575,7 +575,7 @@ Page({
     this._cachePlayIdx = null;
     const isInitial = this._frameCursor === 0;
     this._fetchSegment(gen, isInitial).then((seg) => {
-      if (gen !== this._gen || !this._wantPlay || this._isPaused || this._audioCtx !== ctx) return;
+      if (gen !== this._gen || !this._wantPlay || this._isPaused) return;
       const patch = this._scheduleSegment(ctx, seg, isInitial);
       if (!this.data.isPlaying || this.data.isBuffering || this.data.loading) {
         patch.isPlaying = true;
@@ -624,19 +624,34 @@ Page({
     });
   },
 
+  _getSubItemPx() {
+    return this._subItemH || (54 * ((this.windowWidth || 375) / 750));
+  },
+
+  _getSubBoxPx() {
+    return this._subBoxH || (256 * ((this.windowWidth || 375) / 750));
+  },
+
   _getSnapY(idx) {
+    const count = this._segments ? this._segments.length : 0;
+    if (!count) return 0;
+    const clamped = Math.max(0, Math.min(count - 1, idx));
+    const boxH = this._getSubBoxPx();
     const centers = this._subCenters || [];
-    const boxH = this._subBoxH || 100;
-    if (!centers.length) return 0;
-    const clamped = Math.max(0, Math.min(centers.length - 1, idx));
-    return Math.round((boxH / 2) - centers[clamped]);
+    const centerY = centers.length === count ? centers[clamped] : ((clamped + 0.5) * this._getSubItemPx());
+    return Math.round((boxH / 2) - centerY);
   },
 
   _findClosestSubIdx(scrollY) {
-    const centers = this._subCenters || [];
-    const boxH = this._subBoxH || 100;
-    if (!centers.length) return 0;
+    const count = this._segments ? this._segments.length : 0;
+    if (!count) return 0;
+    const boxH = this._getSubBoxPx();
     const targetCenter = (boxH / 2) - scrollY;
+    const centers = this._subCenters || [];
+    if (centers.length !== count) {
+      const idx = Math.round((targetCenter / this._getSubItemPx()) - 0.5);
+      return Math.max(0, Math.min(count - 1, idx));
+    }
     let best = 0, minDiff = Infinity;
     for (let i = 0; i < centers.length; i++) {
       const diff = Math.abs(centers[i] - targetCenter);
@@ -646,32 +661,21 @@ Page({
   },
 
   _measureSubtitleLayout(afterMeasure) {
-    if (this._measurePending) {
-      if (afterMeasure) this._afterMeasureCb = afterMeasure;
-      return;
-    }
-    this._measurePending = true;
-    this._afterMeasureCb = afterMeasure || null;
-    const run = () => {
-      const q = wx.createSelectorQuery().in(this);
-      q.select('.subtitles').boundingClientRect();
-      q.select('.subtitle-track').boundingClientRect();
-      q.selectAll('.sub-item').boundingClientRect();
-      q.exec((res) => {
-        this._measurePending = false;
-        const cb = this._afterMeasureCb;
-        this._afterMeasureCb = null;
-        if (!res || !res[0] || !res[1] || !Array.isArray(res[2]) || !res[2].length) return;
-        const boxH = res[0].height || 100;
+    const token = this._token;
+    const q = wx.createSelectorQuery().in(this);
+    q.select('.subtitles').boundingClientRect();
+    q.select('.subtitle-track').boundingClientRect();
+    q.selectAll('.sub-item').boundingClientRect();
+    q.exec((res) => {
+      if (this._token !== token) return;
+      if (res && res[0] && res[0].height > 0) this._subBoxH = res[0].height;
+      if (res && res[1] && Array.isArray(res[2]) && res[2].length) {
         const trackTop = res[1].top;
-        const rects = res[2];
-        this._subBoxH = boxH;
-        this._subCenters = rects.map((r) => (r.top + r.height / 2) - trackTop);
-        if (typeof cb === 'function') cb();
-      });
-    };
-    if (typeof wx.nextTick === 'function') wx.nextTick(run);
-    else setTimeout(run, 20);
+        this._subCenters = res[2].map((r) => (r.top + r.height / 2) - trackTop);
+        if (res[2][0].height > 0) this._subItemH = res[2][0].height;
+      }
+      if (typeof afterMeasure === 'function') afterMeasure();
+    });
   },
 
   onTokenTouchStart(e) {
@@ -715,8 +719,7 @@ Page({
       this.setData({ subAnimate: false, subDragging: true, showJumpBtn: false });
     }
 
-    const centers = this._subCenters || [];
-    const lastIdx = Math.max(0, centers.length - 1);
+    const lastIdx = Math.max(0, (this._segments || []).length - 1);
     const maxY = this._getSnapY(0);
     const minY = this._getSnapY(lastIdx);
 
@@ -864,14 +867,15 @@ Page({
 
   _upsertSubtitles(list) {
     if (!Array.isArray(list) || !list.length) return;
-    let added = false;
-    let rebuilt = false;
-    const patch = {};
-    let viewLen = this.data.subtitleList.length;
+    let changed = false;
     const { maxLinePx, fontPx, rpxToPx } = this._getSubLineMetrics();
 
     for (const seg of list) {
       if (!seg || typeof seg.seq !== 'number') continue;
+      if (seg.station && this._expectedStation && seg.station.toUpperCase() !== this._expectedStation.toUpperCase()) {
+        console.warn('[live][sub] ignore stale station subtitle:', seg.station, 'expected:', this._expectedStation);
+        continue;
+      }
       if (seg.seq > this._lastSeq) this._lastSeq = seg.seq;
 
       const segSig = `${seg.text}|${seg.isFinal !== false ? 1 : 0}`;
@@ -884,40 +888,35 @@ Page({
         const count = this._segments.filter((x) => x.parentSeq === seg.seq).length;
         if (firstIdx !== -1) this._segments.splice(firstIdx, count, ...lines);
         else this._segments.push(...lines);
-        rebuilt = true;
       } else {
-        for (const line of lines) {
-          this._segments.push(line);
-          patch[`subtitleList[${viewLen}]`] = toViewSubtitle(line);
-          viewLen += 1;
-        }
+        this._segments.push(...lines);
       }
       this._segMap[seg.seq] = segSig;
-      added = true;
+      changed = true;
     }
 
-    if (this._segments.length > MAX_SUBTITLE_COUNT || rebuilt) {
-      if (this._segments.length > MAX_SUBTITLE_COUNT) {
-        this._segments.splice(0, this._segments.length - MAX_SUBTITLE_COUNT);
-      }
-      this.setData({
-        subtitleState: 'ready',
-        subtitleList: this._segments.map(toViewSubtitle)
-      });
-    } else if (Object.keys(patch).length) {
-      if (this.data.subtitleState !== 'ready') patch.subtitleState = 'ready';
-      this.setData(patch);
+    if (!changed) return;
+
+    if (this._segments.length > MAX_SUBTITLE_COUNT) {
+      this._segments.splice(0, this._segments.length - MAX_SUBTITLE_COUNT);
     }
 
-    if (added) {
+    const token = this._token;
+    this.setData({
+      subtitleState: 'ready',
+      subtitleList: this._segments.map(toViewSubtitle)
+    }, () => {
+      if (this._token !== token) return;
+      this._syncSubtitles(this._getCurrentStreamSec());
       this._measureSubtitleLayout(() => {
-        if (!this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused) {
-          const idx = this.data.activeSubIdx >= 0 ? this.data.activeSubIdx : Math.max(0, this._segments.length - 1);
-          this.setData({ subAnimate: this._rSubIdx !== -1, subScrollY: this._getSnapY(idx) });
+        if (!this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused && this.data.activeSubIdx >= 0) {
+          const snapY = this._getSnapY(this.data.activeSubIdx);
+          if (snapY !== this.data.subScrollY) {
+            this.setData({ subAnimate: this._rSubIdx > 0, subScrollY: snapY });
+          }
         }
       });
-    }
-    this._syncSubtitles(this._getCurrentStreamSec());
+    });
   },
 
   _syncSubtitles(streamSec) {
@@ -927,12 +926,7 @@ Page({
     let idx = segs.findIndex((s) => streamSec >= s.streamStart && streamSec <= s.streamEnd);
     if (idx === -1) {
       const nextIdx = segs.findIndex((s) => s.streamStart > streamSec);
-      if (nextIdx === 0) {
-        if (segs[0].streamStart - streamSec > 1.2) return;
-        idx = 0;
-      } else {
-        idx = nextIdx === -1 ? segs.length - 1 : nextIdx - 1;
-      }
+      idx = nextIdx === 0 ? 0 : (nextIdx === -1 ? segs.length - 1 : nextIdx - 1);
     }
 
     const cur = segs[idx];
@@ -949,20 +943,21 @@ Page({
       }
     }
 
+    const shouldFollow = !this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused;
+    const targetScrollY = shouldFollow ? this._getSnapY(idx) : this.data.subScrollY;
+    const scrollChg = shouldFollow && targetScrollY !== this.data.subScrollY;
     const subChg = this._rSubIdx !== idx || this.data.subtitleState !== 'ready';
-    if (!subChg && this._rWordIdx === wIdx) return;
+    if (!subChg && this._rWordIdx === wIdx && !scrollChg) return;
 
     const patch = { activeWordIndex: wIdx };
     if (subChg) {
       patch.subtitleState = 'ready';
       patch.activeSubIdx = idx;
-      if (!this._subManual && !this._subDragging && this.data.isPlaying && !this._isPaused) {
-        if (this._subCenters && this._subCenters.length > idx) {
-          patch.subAnimate = this._rSubIdx !== -1;
-          patch.subScrollY = this._getSnapY(idx);
-        }
-      }
       this._rSubIdx = idx;
+    }
+    if (scrollChg) {
+      patch.subAnimate = this.data.activeSubIdx >= 0;
+      patch.subScrollY = targetScrollY;
     }
     this._rWordIdx = wIdx;
     this.setData(patch);
@@ -1095,23 +1090,30 @@ Page({
     return new Promise((resolve) => {
       let done = false;
       const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
-      const timer = setTimeout(finish, 2500);
+      const timer = setTimeout(() => {
+        console.warn('[live][ws] connect timeout:', wsUrl);
+        finish();
+      }, 2500);
 
       const sock = wx.connectSocket({ url: wsUrl });
       this._ws = sock;
       sock.onOpen(() => {
-        if (this._token !== token) { try { sock.close({ code: 1000 }); } catch (_) { } }
+        if (this._token !== token) { sock.close({ code: 1000 }); }
         finish();
       });
-      sock.onError(finish);
-      sock.onClose(finish);
+      sock.onError((err) => {
+        console.error('[live][ws] error:', err);
+        finish();
+      });
+      sock.onClose((res) => {
+        if (this._token === token && this._wantPlay) console.warn('[live][ws] closed:', res);
+        finish();
+      });
       sock.onMessage((res) => {
         if (this._token !== token) return;
-        try {
-          const msg = JSON.parse(res.data);
-          if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
-          else if (msg.type === 'subtitle' && msg.segment) this._upsertSubtitles([msg.segment]);
-        } catch (_) { }
+        const msg = JSON.parse(res.data);
+        if (msg.type === 'ping') sock.send({ data: JSON.stringify({ type: 'pong', ts: Date.now() }) });
+        else if (msg.type === 'subtitle' && msg.segment) this._upsertSubtitles([msg.segment]);
       });
     });
   },
@@ -1294,7 +1296,7 @@ Page({
 
   async handlePlay(e) {
     const station = e.currentTarget.dataset.station;
-    if (!station || (this.data.loading && this.data.activeStation === station)) return;
+    if (!station) return;
 
     const prevStop = this._teardown(true);
     const ctx = this._createFreshAudioCtx();
@@ -1344,12 +1346,11 @@ Page({
       const wsReady = this._connectWs(info.wsUrl, token);
       const firstSeg = this._fetchSegment(gen, true);
       const [seg] = await Promise.all([firstSeg, wsReady]);
-      if (this._token !== token || this._gen !== gen || !this._wantPlay || this._audioCtx !== ctx) return;
+      if (this._token !== token) return;
 
       if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-        try { await ctx.resume(); } catch (_) { }
+        await ctx.resume();
       }
-      if (this._token !== token || this._gen !== gen || !this._wantPlay) return;
 
       const metaPatch = this._scheduleSegment(ctx, seg, true);
       this.setData({
@@ -1359,22 +1360,16 @@ Page({
         isPlaying: true,
         elapsedText: '00:00',
         subtitleStatusText: '字幕加载中...'
-      });
-      this._startUiTicker();
-      this._syncSubtitles(this._getCurrentStreamSec());
-      this._measureSubtitleLayout(() => {
-        if (!this._subManual && this.data.activeSubIdx >= 0) {
-          this.setData({ subAnimate: false, subScrollY: this._getSnapY(this.data.activeSubIdx) });
-        }
-      });
-      setTimeout(() => {
+      }, () => {
         if (this._token !== token) return;
+        this._startUiTicker();
+        this._syncSubtitles(this._getCurrentStreamSec());
         this._measureSubtitleLayout(() => {
           if (!this._subManual && !this._subDragging && this.data.activeSubIdx >= 0) {
             this.setData({ subAnimate: false, subScrollY: this._getSnapY(this.data.activeSubIdx) });
           }
         });
-      }, 420);
+      });
       this._pumpNextSegment(gen);
     } catch (err) {
       if (this._token !== token) return;
