@@ -58,9 +58,11 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
 
   const tokenPadPx = 6 * rpxToPx;
   const tokenGapPx = 6 * rpxToPx;
+  let sourceWordIdx = 0;
   const groups = rawTokens.map((g) => g.map((w) => {
     const src = (typeof w.streamStart === 'number') ? w : (words[w.wIdx] || {});
     return {
+      id: `${seg.seq}-W${sourceWordIdx++}`,
       word: w.word,
       streamStart: typeof src.streamStart === 'number' ? src.streamStart : seg.streamStart,
       streamEnd: typeof src.streamEnd === 'number' ? src.streamEnd : seg.streamEnd
@@ -90,7 +92,7 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
     const lineTokens = lineGroups.map((g) => g.map((w) => {
       const localIdx = lineWords.length;
       lineWords.push({ word: w.word, streamStart: w.streamStart, streamEnd: w.streamEnd });
-      return { word: w.word, wIdx: localIdx };
+      return { id: w.id, word: w.word, wIdx: localIdx };
     }));
     const firstW = lineWords[0];
     const lastW = lineWords[lineWords.length - 1];
@@ -109,14 +111,33 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
   });
 };
 
-const toViewSubtitle = (line) => ({
+const toViewSubtitle = (line, previous) => ({
   id: line.id,
   seq: line.seq,
   streamStart: line.streamStart,
   streamEnd: line.streamEnd,
   text: line.text,
   fullText: line.fullText,
-  tokens: line.tokens
+  tokens: line.tokens,
+  needsLayout: !previous || previous.needsLayout || previous.layoutKey !== JSON.stringify(line.tokens),
+  layoutKey: JSON.stringify(line.tokens),
+
+  renderWords: line.tokens.reduce((out, group, gIdx) => {
+    group.forEach((w, iIdx) => {
+      const old = previous && previous.renderWords.find((item) => item.id === w.id);
+      out.push({
+        ...w, gIdx,
+        first: iIdx === 0,
+        last: iIdx === group.length - 1,
+        phrase: group.length > 1,
+        space: iIdx < group.length - 1,
+        x: old ? old.x : 0,
+        ready: Boolean(old && old.ready),
+        move: Boolean(old && old.ready)
+      });
+    });
+    return out;
+  }, [])
 });
 
 Page({
@@ -927,9 +948,12 @@ Page({
     if (!subChg && this._rWordIdx === wIdx && !scrollChg && !listChg) return;
 
     const patch = { activeWordIndex: wIdx };
+    let layoutVersion;
     if (listChg) {
       patch.subtitleState = 'ready';
-      patch.subtitleList = visible.map(toViewSubtitle);
+      const previous = new Map((this.data.subtitleList || []).map((line) => [line.seq, line]));
+      patch.subtitleList = visible.map((line) => toViewSubtitle(line, previous.get(line.seq)));
+      layoutVersion = this._subtitleLayoutVersion = (this._subtitleLayoutVersion || 0) + 1;
       this._lastVisTailKey = visTailKey;
     }
     if (subChg) {
@@ -942,7 +966,44 @@ Page({
       patch.subScrollY = targetScrollY;
     }
     this._rWordIdx = wIdx;
-    this.setData(patch);
+    this.setData(patch, listChg ? () => this._layoutSubtitleWords(layoutVersion) : undefined);
+  },
+
+  _layoutSubtitleWords(version) {
+    if (!(this.data.subtitleList || []).some((line) => line.needsLayout)) return;
+    const token = this._token;
+    const q = wx.createSelectorQuery().in(this);
+    q.select('.subtitle-track').boundingClientRect();
+    q.selectAll('.sub-item.needs-layout').boundingClientRect();
+    q.selectAll('.sub-item.needs-layout .subtitle-token').boundingClientRect();
+    q.exec((res) => {
+      if (version !== this._subtitleLayoutVersion || token !== this._token) return;
+      const [track, rows, rects] = res || [];
+      if (!track || !track.width || !rows || !rects) return;
+      const patch = {};
+      const gapPx = 6 * (this.windowWidth || 375) / 750;
+      rows.forEach((row) => {
+        const sIdx = Number(row.dataset.sidx);
+        const sub = this.data.subtitleList[sIdx];
+
+        if (!sub || !row.width) return;
+
+        const scale = row.width / track.width;
+        const widths = new Map(rects.filter((r) => Number(r.dataset.sidx) === sIdx)
+          .map((r) => [Number(r.dataset.widx), r.width / scale]));
+        if (widths.size !== sub.renderWords.length) return;
+        const total = sub.renderWords.reduce((sum, w) => sum + widths.get(w.wIdx) + (w.last ? gapPx : 0), 0) - gapPx;
+        let x = -total / 2;
+        sub.renderWords.forEach((w, index) => {
+          const path = `subtitleList[${sIdx}].renderWords[${index}]`;
+          patch[`${path}.x`] = x;
+          patch[`${path}.ready`] = true;
+          x += widths.get(w.wIdx) + (w.last ? gapPx : 0);
+        });
+        patch[`subtitleList[${sIdx}].needsLayout`] = false;
+      });
+      if (Object.keys(patch).length) this.setData(patch);
+    });
   },
 
   handleTokenTap(e) {

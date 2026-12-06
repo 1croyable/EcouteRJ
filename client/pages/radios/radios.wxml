@@ -68,19 +68,21 @@
                           wx:key="seq"
                           wx:for-item="sub"
                           wx:for-index="sIdx"
-                          class="sub-item {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? 'is-focused' : ''}}"
+                          class="sub-item {{sub.needsLayout ? 'needs-layout' : ''}} {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? 'is-focused' : ''}}"
+                          data-sidx="{{sIdx}}"
                         >
                           <view
-                            wx:for="{{sub.tokens}}"
-                            wx:key="index"
-                            wx:for-item="group"
-                            wx:for-index="gIdx"
-                            class="subtitle-token {{(sIdx === selectedSubIdx && gIdx === selectedTokenIdx) ? 'token-selected' : ''}} {{group.length > 1 ? 'token-phrase' : ''}}"
+                            wx:for="{{sub.renderWords}}"
+                            wx:key="id"
+                            wx:for-item="w"
+                            class="subtitle-token {{w.ready ? 'is-ready' : ''}} {{w.move ? 'can-move' : ''}} {{w.first ? 'word-first' : ''}} {{w.last ? 'word-last' : ''}} {{(sIdx === selectedSubIdx && w.gIdx === selectedTokenIdx) ? 'token-selected' : ''}} {{w.phrase ? 'token-phrase' : ''}}"
+                            style="transform: translate3d({{w.x}}px, 0, 0);"
                             bind:touchstart="onTokenTouchStart"
                             bind:touchend="onTokenTouchEnd"
                             data-sidx="{{sIdx}}"
-                            data-gidx="{{gIdx}}"
-                          ><text wx:for="{{group}}" wx:key="wIdx" wx:for-item="w" wx:for-index="iIdx" class="subtitle-word {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? (sIdx === activeSubIdx ? (w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')) : 'word-upcoming') : 'word-idle'}}">{{w.word}}{{iIdx < group.length - 1 ? ' ' : ''}}</text></view>
+                            data-gidx="{{w.gIdx}}"
+                            data-widx="{{w.wIdx}}"
+                          ><text class="subtitle-word {{(snappedIdx >= 0 ? sIdx === snappedIdx : sIdx === activeSubIdx) ? (sIdx === activeSubIdx ? (w.wIdx === activeWordIndex ? 'word-active' : (w.wIdx < activeWordIndex ? 'word-spoken' : 'word-upcoming')) : 'word-upcoming') : 'word-idle'}}">{{w.word}}{{w.space ? ' ' : ''}}</text></view>
                         </view>
                       </view>
                     </view>

@@ -311,6 +311,7 @@
                       }
 
                       .sub-item {
+                        position: relative;
                         width: 100%;
                         height: 54rpx;
                         line-height: 54rpx;
@@ -321,7 +322,7 @@
                         justify-content: center;
                         align-items: center;
                         flex-wrap: nowrap;
-                        overflow: hidden;
+                        overflow: visible;
                         white-space: nowrap;
                         text-overflow: ellipsis;
                         flex-shrink: 0;
@@ -337,14 +338,33 @@
                         }
 
                         .subtitle-token {
+                          position: absolute;
+                          left: 50%;
+                          top: 50%;
+                          margin-top: -20rpx;
+                          height: 40rpx;
+                          box-sizing: border-box;
                           display: inline-flex;
                           align-items: center;
                           flex-shrink: 0;
-                          padding: 4rpx 3rpx;
-                          margin: 0 3rpx;
-                          border-radius: 8rpx;
+                          padding: 4rpx 0;
+                          border-radius: 0;
                           line-height: 32rpx;
                           transition: background-color 0.15s ease;
+                          visibility: hidden;
+
+                          &.word-first { padding-left: 3rpx; border-radius: 8rpx 0 0 8rpx; }
+                          &.word-last { padding-right: 3rpx; border-radius: 0 8rpx 8rpx 0; }
+                          &.word-first.word-last { border-radius: 8rpx; }
+                          &.can-move {
+                            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+                          }
+                          &.is-ready {
+                            visibility: visible;
+                            .subtitle-word {
+                              animation: subtitle-word-enter 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+                            }
+                          }
                         }
 
                         .token-phrase {
@@ -356,10 +376,11 @@
                         }
 
                         .subtitle-word {
-                          display: inline;
+                          display: inline-block;
                           pointer-events: none;
                           white-space: pre;
                           transition: color 0.12s ease;
+                          opacity: 0;
                         }
 
                         .word-spoken {
@@ -368,7 +389,7 @@
 
                         .word-active {
                           color: #FFA726;
-                          font-weight: 600;
+                          text-shadow: 0 0 0.35px currentColor;
                         }
 
                         .word-upcoming {
@@ -829,6 +850,17 @@
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes subtitle-word-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 40.5rpx, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
