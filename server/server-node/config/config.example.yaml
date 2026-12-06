@@ -54,11 +54,9 @@ public:
   SOCKS_URL: ""
 
 asr:
-  BACKEND: auto
   PYTHON_PATH: python
   MODEL_ID: bofenghuang/whisper-large-v3-french
   MODEL_DIR: ""
-  DEVICE: auto
   WORKER_HOST: 127.0.0.1
   WORKER_PORT: 3099
   FFMPEG_PATH: ffmpeg
