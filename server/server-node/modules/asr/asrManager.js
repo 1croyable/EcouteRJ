@@ -11,12 +11,18 @@ const cfg = (key, fallback) => {
 
 const resolveBin = (val, fallback) => (val && val !== fallback && !fs.existsSync(val) ? fallback : (val || fallback));
 
+function resolveFfmpeg(configured) {
+    if (configured && configured !== 'ffmpeg' && fs.existsSync(configured)) return configured;
+    try { const bundled = require('@ffmpeg-installer/ffmpeg').path; if (bundled && fs.existsSync(bundled)) return bundled; } catch (_) { }
+    return configured || 'ffmpeg';
+}
+
 class AsrManager {
     constructor() {
         this.host = cfg('asr.WORKER_HOST', '127.0.0.1');
         this.port = Number(cfg('asr.WORKER_PORT', 3099));
         this.pythonPath = resolveBin(process.env.ASR_PYTHON_PATH || cfg('asr.PYTHON_PATH', 'python'), 'python');
-        this.ffmpegPath = resolveBin(process.env.FFMPEG_PATH || cfg('asr.FFMPEG_PATH', 'ffmpeg'), 'ffmpeg');
+        this.ffmpegPath = resolveFfmpeg(process.env.FFMPEG_PATH || cfg('asr.FFMPEG_PATH', 'ffmpeg'));
         this.modelId = cfg('asr.MODEL_ID', 'bofenghuang/whisper-large-v3-french');
         const relDir = cfg('asr.MODEL_DIR', '');
         this.modelDir = relDir ? path.resolve(__dirname, '../../', relDir) : '';
@@ -84,9 +90,10 @@ class AsrManager {
         return this._request('POST', '/stream/start', { streamId, station }, 'application/json', 5000).then((r) => r.data);
     }
 
-    pushStreamChunk(streamId, pcmBuf, endSec) {
-        const qs = `streamId=${encodeURIComponent(streamId)}&endSec=${encodeURIComponent(String(endSec))}`;
-        return this._request('POST', `/stream/push?${qs}`, pcmBuf, 'application/octet-stream', 20000).then((r) => r.data);
+    pushStreamChunk(streamId, pcmBuf, endSec, station = 'FRANCEINFO') {
+        const qs = `streamId=${encodeURIComponent(streamId)}&endSec=${encodeURIComponent(String(endSec))}&station=${encodeURIComponent(station)}`;
+        return this._request('POST', `/stream/push?${qs}`, pcmBuf, 'application/octet-stream', 20000)
+            .then((r) => (r.status === 200 ? r.data : { ok: false, httpStatus: r.status, ...(r.data || {}) }));
     }
 
     stopStream(streamId) {

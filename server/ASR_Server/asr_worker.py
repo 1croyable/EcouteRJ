@@ -189,10 +189,11 @@ class WhisperCudaEngine:
         print(f"[ASR_Worker] Loading {source} on {self.device_name} (FP16)...", flush=True)
 
         dtype = torch.float16
+        load_kwargs = dict(low_cpu_mem_usage=True, attn_implementation="eager")
         try:
-            model = AutoModelForSpeechSeq2Seq.from_pretrained(source, dtype=dtype, low_cpu_mem_usage=True)
+            model = AutoModelForSpeechSeq2Seq.from_pretrained(source, dtype=dtype, **load_kwargs)
         except TypeError:
-            model = AutoModelForSpeechSeq2Seq.from_pretrained(source, torch_dtype=dtype, low_cpu_mem_usage=True)
+            model = AutoModelForSpeechSeq2Seq.from_pretrained(source, torch_dtype=dtype, **load_kwargs)
         model.to(self.device).eval()
         proc = AutoProcessor.from_pretrained(source)
 
@@ -214,12 +215,13 @@ class WhisperCudaEngine:
 
         with self.lock:
             t0 = time.perf_counter()
+            gen_kwargs = {"language": "french", "task": "transcribe", "num_beams": 1, "max_new_tokens": int(max_new_tokens), "no_repeat_ngram_size": 4}
             with torch.inference_mode():
-                out = self.pipe(
-                    {"array": arr, "sampling_rate": SAMPLE_RATE},
-                    return_timestamps="word",
-                    generate_kwargs={"language": "french", "task": "transcribe", "num_beams": 1, "max_new_tokens": int(max_new_tokens), "no_repeat_ngram_size": 4},
-                )
+                try:
+                    out = self.pipe({"array": arr, "sampling_rate": SAMPLE_RATE}, return_timestamps="word", generate_kwargs=gen_kwargs)
+                except Exception as e:
+                    print(f"[ASR_Worker] word timestamps fallback: {e}", flush=True)
+                    out = self.pipe({"array": arr, "sampling_rate": SAMPLE_RATE}, return_timestamps=True, generate_kwargs=gen_kwargs)
             torch.cuda.synchronize()
             infer_ms = int((time.perf_counter() - t0) * 1000)
 
@@ -233,7 +235,10 @@ class WhisperCudaEngine:
             st = max(0.0, min(dur, float(ts[0]) if ts[0] is not None else prev_end))
             ed = max(st + 0.04, min(dur, float(ts[1]) if (len(ts) > 1 and ts[1] is not None) else st + 0.2))
             prev_end = ed
-            words.append({"word": txt, "start": r3(st), "end": r3(ed), "confidence": 0.96})
+            parts = txt.split()
+            step = (ed - st) / len(parts)
+            for i, p in enumerate(parts):
+                words.append({"word": p, "start": r3(st + i * step), "end": r3(max(st + i * step + 0.04, st + (i + 1) * step)), "confidence": 0.96})
 
         text = str(out.get("text") or "").strip() or " ".join(w["word"] for w in words)
         return {"text": text, "words": words, "inferMs": infer_ms, "audioSec": r3(dur), "backend": "cuda", "device": self.device, "deviceName": self.device_name, "model": self.model_id}
@@ -295,9 +300,11 @@ def make_handler(engine):
 
             if u.path == "/stream/push":
                 sid = (qs.get("streamId") or [""])[0]
+                if not sid:
+                    return self._json(400, {"error": "missing streamId"})
                 sess = engine.sessions.get(sid)
                 if not sess:
-                    return self._json(404, {"error": "unknown streamId"})
+                    sess = engine.sessions[sid] = StreamSession(sid, (qs.get("station") or ["FRANCEINFO"])[0])
                 pcm = np.frombuffer(body, dtype=np.float32)
                 if pcm.size == 0:
                     return self._json(200, {"ok": True, "segments": [], "inferMs": 0, "latencyMs": 0})

@@ -53,15 +53,17 @@ class WhisperAsrSubtitleProvider {
         this.pendingEndSec = 0;
         this.sentenceSeqMap.clear();
 
+        this.lastWarnAt = 0;
         this.readyPromise = asrManager.ensureStarted()
             .then(() => asrManager.startStream(this.streamId, this.stationConfig.station))
-            .catch((err) => console.error(`[WhisperASR] startStream failed (${this.streamId}):`, err && err.message));
+            .catch((err) => console.error(`[WhisperASR] startStream pending (${this.streamId}):`, err && err.message));
 
         const ff = spawn(asrManager.ffmpegPath, [
             '-loglevel', 'error', '-f', 'mp3', '-i', 'pipe:0',
             '-ac', '1', '-ar', String(PCM_RATE), '-f', 'f32le', 'pipe:1'
         ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
         this.ffmpeg = ff;
+        ff.on('error', (err) => console.error(`[WhisperASR][ffmpeg spawn error] (${asrManager.ffmpegPath}):`, err && err.message));
 
         ff.stdout.on('data', (chunk) => {
             if (!this.running || !chunk.length) return;
@@ -102,8 +104,16 @@ class WhisperAsrSubtitleProvider {
                 const endSec = this.pendingEndSec;
                 this.pendingPcm = [];
                 try {
-                    const res = await asrManager.pushStreamChunk(sid, batch, endSec);
-                    if (!this.running || this.streamId !== sid || !res || !Array.isArray(res.segments)) continue;
+                    const res = await asrManager.pushStreamChunk(sid, batch, endSec, this.stationConfig.station);
+                    if (!this.running || this.streamId !== sid || !res) continue;
+                    if (res.ok === false || !Array.isArray(res.segments)) {
+                        if (Date.now() - this.lastWarnAt > 5000) {
+                            this.lastWarnAt = Date.now();
+                            console.warn(`[WhisperASR] worker not ready (${sid}):`, res.error || res.status || res.httpStatus);
+                        }
+                        if (res.httpStatus === 503) await new Promise((r) => setTimeout(r, 1200));
+                        continue;
+                    }
                     for (const s of res.segments) {
                         if (!s || !s.text) continue;
                         let seq = this.sentenceSeqMap.get(s.sentenceId);
