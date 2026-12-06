@@ -463,10 +463,11 @@ Page({
     const now = ctx.currentTime;
     const segStart = seg.startSec + trim;
     const hasGap = !isInitial && this._lastScheduledEndSec !== null && Math.abs(segStart - this._lastScheduledEndSec) > 0.8;
-    const needResync = isInitial || seg.discontinuous || hasGap;
 
     let startAt = this._nextSched;
-    if (isInitial || startAt === 0 || startAt < now + 0.02 || hasGap) {
+    const underrun = !isInitial && startAt > 0 && startAt < now + 0.02;
+    const needResync = isInitial || seg.discontinuous || hasGap || underrun;
+    if (isInitial || startAt === 0 || underrun || hasGap) {
       startAt = now + 0.04;
     }
     if (this._baseCtxTime === null || needResync) {

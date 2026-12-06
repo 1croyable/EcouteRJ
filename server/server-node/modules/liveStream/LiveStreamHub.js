@@ -21,6 +21,8 @@ class StationChannel {
         this.upstreamReq = null;
         this.upstreamRes = null;
         this.reconnectTimer = null;
+        this._burstSettled = false;
+        this._burstTimer = null;
 
         this.extractor = new Mp3FrameExtractor();
         this.frames = [];
@@ -59,6 +61,9 @@ class StationChannel {
         if (this.running) return;
         this.running = true;
         this.audioCursorMs = 0;
+        this._burstSettled = false;
+        clearTimeout(this._burstTimer);
+        this._burstTimer = null;
         this.extractor.reset();
         this._connectUpstream(this.stationConfig.liveStream);
     }
@@ -68,9 +73,19 @@ class StationChannel {
         for (const s of this.sessions) {
             if (s.ws && s.ws.readyState === 1) wsCount += 1;
         }
-        if (wsCount > 0 && this.running && !this.subtitleProvider.running) {
-            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 检测到稳定 WebSocket 连接，启动实时 ASR 转录`);
-            try { this.subtitleProvider.start(this.audioCursorMs); } catch (_) { }
+        if (wsCount > 0 && this.running && this._burstSettled && !this.subtitleProvider.running) {
+            const seedTargetMs = Math.max(0, this.audioCursorMs - 3500);
+            const seedFrames = this.frames.filter((f) => f.streamTimeMs >= seedTargetMs);
+            const seedOriginMs = seedFrames.length ? seedFrames[0].streamTimeMs : this.audioCursorMs;
+            console.log(`[LiveStreamHub] [${this.stationConfig.station}] 启动实时 ASR 转录 (origin=${round3(seedOriginMs / 1000)}s, live=${round3(this.audioCursorMs / 1000)}s)`);
+            try {
+                this.subtitleProvider.start(seedOriginMs);
+                if (seedFrames.length) {
+                    this.subtitleProvider.onAudioChunk(Buffer.concat(seedFrames.map((f) => f.buffer)), this.audioCursorMs);
+                }
+            } catch (err) {
+                console.error(`[LiveStreamHub] [${this.stationConfig.station}] ASR start error:`, err && err.message);
+            }
         } else if (wsCount === 0 && this.subtitleProvider.running) {
             console.log(`[LiveStreamHub] [${this.stationConfig.station}] 无活跃 WebSocket，暂停实时 ASR`);
             try { this.subtitleProvider.stop(); } catch (_) { }
@@ -107,11 +122,23 @@ class StationChannel {
                 while (this.frames.length && this.frames[0].streamTimeMs < cutoff) this.frames.shift();
 
                 if (extracted.length) {
-                    const aligned = Buffer.concat(extracted.map((f) => f.buffer));
-                    try { this.subtitleProvider.onAudioChunk(aligned, this.audioCursorMs); } catch (err) {
-                        console.error(`[LiveStreamHub] [${this.stationConfig.station}] subtitle chunk error:`, err && err.message);
+                    if (!this._burstSettled) {
+                        if (!this._burstTimer) {
+                            this._burstTimer = setTimeout(() => {
+                                this._burstTimer = null;
+                                if (!this.running) return;
+                                this._burstSettled = true;
+                                this.onWsChanged();
+                                this._wakeWaiters();
+                            }, 450);
+                        }
+                    } else {
+                        const aligned = Buffer.concat(extracted.map((f) => f.buffer));
+                        try { this.subtitleProvider.onAudioChunk(aligned, this.audioCursorMs); } catch (err) {
+                            console.error(`[LiveStreamHub] [${this.stationConfig.station}] subtitle chunk error:`, err && err.message);
+                        }
+                        this._wakeWaiters();
                     }
-                    this._wakeWaiters();
                 }
             });
 
@@ -132,6 +159,7 @@ class StationChannel {
     }
 
     _trySlice({ afterFrameId = 0, offsetMs = MIN_DELAY_SEC * 1000, durationMs = 2000 }) {
+        if (!this._burstSettled) return null;
         const bufferedMs = this.getBufferedMs();
         const minDelayMs = MIN_DELAY_SEC * 1000;
         if (!this.frames.length || bufferedMs < minDelayMs) return null;
@@ -225,6 +253,9 @@ class StationChannel {
     stop() {
         this.running = false;
         this.upstreamConnected = false;
+        this._burstSettled = false;
+        clearTimeout(this._burstTimer);
+        this._burstTimer = null;
         clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
         for (const w of this.waiters) { clearTimeout(w.timer); w.reject(new Error('channel stopped')); }
