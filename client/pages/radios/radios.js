@@ -634,14 +634,14 @@ Page({
   },
 
   _getSnapY(idx) {
-    const count = this._segments ? this._segments.length : 0;
+    const count = this._visibleCount || (this.data.subtitleList ? this.data.subtitleList.length : 0);
     if (!count) return 0;
     const clamped = Math.max(0, Math.min(count - 1, idx));
     return Math.round((this._getSubBoxPx() / 2) - ((clamped + 0.5) * this._getSubItemPx()));
   },
 
   _findClosestSubIdx(scrollY) {
-    const count = this._segments ? this._segments.length : 0;
+    const count = this._visibleCount || (this.data.subtitleList ? this.data.subtitleList.length : 0);
     if (!count) return 0;
     const targetCenter = (this._getSubBoxPx() / 2) - scrollY;
     const idx = Math.round((targetCenter / this._getSubItemPx()) - 0.5);
@@ -698,7 +698,7 @@ Page({
       this.setData({ subAnimate: false, subDragging: true, showJumpBtn: false });
     }
 
-    const lastIdx = Math.max(0, (this._segments || []).length - 1);
+    const lastIdx = Math.max(0, (this._visibleCount || (this.data.subtitleList || []).length) - 1);
     const maxY = this._getSnapY(0);
     const minY = this._getSnapY(lastIdx);
 
@@ -814,6 +814,8 @@ Page({
     this._clearSubReturnTimer();
     this._segments = [];
     this._segMap = {};
+    this._visibleCount = 0;
+    this._lastVisTailKey = '';
     this._subManual = false;
     this._subDragging = false;
     this._rSubIdx = -1;
@@ -840,6 +842,16 @@ Page({
     const availPx = winW * 0.88 * 0.95 * 0.95 - 96 * rpxToPx;
     const fontPx = 24 * rpxToPx;
     return { maxLinePx: Math.max(150, availPx * 0.92), fontPx, rpxToPx };
+  },
+
+  _getVisibleSegments(activeIdx) {
+    const segs = this._segments || [];
+    if (!segs.length) return [];
+    const refIdx = activeIdx >= 0 ? Math.min(activeIdx, segs.length - 1) : 0;
+    const cutoffSeq = segs[refIdx].parentSeq;
+    let end = refIdx + 1;
+    while (end < segs.length && segs[end].parentSeq <= cutoffSeq) end += 1;
+    return segs.slice(0, end);
   },
 
   _upsertSubtitles(list) {
@@ -875,16 +887,10 @@ Page({
       this._segments.splice(0, this._segments.length - MAX_SUBTITLE_COUNT);
     }
 
-    this.setData({
-      subtitleState: 'ready',
-      subtitleList: this._segments.map(toViewSubtitle)
-    }, () => {
-      if (String(this.data.activeStation || '').toUpperCase() !== activeSt) return;
-      this._syncSubtitles(this._getCurrentStreamSec());
-    });
+    this._syncSubtitles(this._getCurrentStreamSec(), true);
   },
 
-  _syncSubtitles(streamSec) {
+  _syncSubtitles(streamSec, forceList = false) {
     const segs = this._segments;
     if (!segs.length) return;
 
@@ -893,6 +899,12 @@ Page({
       const nextIdx = segs.findIndex((s) => s.streamStart > streamSec);
       idx = nextIdx === 0 ? 0 : (nextIdx === -1 ? segs.length - 1 : nextIdx - 1);
     }
+
+    const visible = this._getVisibleSegments(idx);
+    this._visibleCount = visible.length;
+    const tail = visible.length ? visible[visible.length - 1] : null;
+    const visTailKey = tail ? `${visible.length}|${tail.seq}|${tail.text}` : '';
+    const listChg = forceList || visTailKey !== this._lastVisTailKey;
 
     const cur = segs[idx];
     const words = cur.words || [];
@@ -912,9 +924,14 @@ Page({
     const targetScrollY = shouldFollow ? this._getSnapY(idx) : this.data.subScrollY;
     const scrollChg = shouldFollow && targetScrollY !== this.data.subScrollY;
     const subChg = this._rSubIdx !== idx || this.data.subtitleState !== 'ready';
-    if (!subChg && this._rWordIdx === wIdx && !scrollChg) return;
+    if (!subChg && this._rWordIdx === wIdx && !scrollChg && !listChg) return;
 
     const patch = { activeWordIndex: wIdx };
+    if (listChg) {
+      patch.subtitleState = 'ready';
+      patch.subtitleList = visible.map(toViewSubtitle);
+      this._lastVisTailKey = visTailKey;
+    }
     if (subChg) {
       patch.subtitleState = 'ready';
       patch.activeSubIdx = idx;
@@ -1242,6 +1259,8 @@ Page({
     this._audioCache = [];
     this._segments = [];
     this._segMap = {};
+    this._visibleCount = 0;
+    this._lastVisTailKey = '';
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;
     this._recordStats(0, true);
