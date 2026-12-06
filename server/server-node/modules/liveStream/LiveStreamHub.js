@@ -1,8 +1,6 @@
 const http = require('http');
 const https = require('https');
 const { randomUUID } = require('crypto');
-const { SocksProxyAgent } = require('socks-proxy-agent');
-const { getConfig } = require('../../config/configLoader');
 const { resolveStation } = require('./stations');
 const { Mp3FrameExtractor } = require('./mp3FrameSync');
 const { createSubtitleProvider, projectSegmentToPlayback } = require('./subtitleEngine');
@@ -13,14 +11,6 @@ const SUBTITLE_KEEP_SEC = 360;
 const WS_CLOSED_GRACE_MS = 3000;
 const SESSION_IDLE_TTL_MS = 6000;
 const round3 = (n) => Math.round(n * 1000) / 1000;
-
-function getProxyAgent() {
-    if (String(process.env.LIVE_USE_PROXY || '').toLowerCase() !== 'true') return undefined;
-    try {
-        const url = process.env.SOCKS_URL || getConfig('public.SOCKS_URL');
-        return url ? new SocksProxyAgent(url) : undefined;
-    } catch (_) { return undefined; }
-}
 
 class StationChannel {
     constructor(stationConfig, onEmpty) {
@@ -90,7 +80,7 @@ class StationChannel {
     _connectUpstream(streamUrl) {
         if (!this.running) return;
         const client = streamUrl.startsWith('https:') ? https : http;
-        const opts = { headers: { 'Icy-MetaData': '0', 'User-Agent': 'EcouteRJ/2.2' }, agent: getProxyAgent() };
+        const opts = { headers: { 'Icy-MetaData': '0', 'User-Agent': 'EcouteRJ/2.2' } };
 
         const req = client.get(streamUrl, opts, (res) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {

@@ -1,6 +1,5 @@
 const { randomUUID } = require('crypto');
 const https = require('https');
-const { SocksProxyAgent } = require('socks-proxy-agent');
 const db = require('../../db/connection');
 const { getConfig } = require('../../config/configLoader');
 
@@ -16,12 +15,6 @@ function safeConfig(key, fallback = null) {
     } catch (_) {
         return fallback;
     }
-}
-
-function getProxyAgent() {
-    if (String(process.env.LIVE_USE_PROXY || '').toLowerCase() !== 'true') return undefined;
-    const url = process.env.SOCKS_URL || safeConfig('public.SOCKS_URL');
-    return url ? new SocksProxyAgent(url) : undefined;
 }
 
 function setBounded(map, key, val) {
@@ -179,7 +172,6 @@ function azureTranslateBatchFrToZh(texts) {
             path: '/translate?api-version=3.0&from=fr&to=zh-Hans',
             method: 'POST',
             timeout: 5000,
-            agent: getProxyAgent(),
             headers
         }, (res) => {
             const chunks = [];
@@ -311,7 +303,6 @@ function fetchFrWiktionary(term) {
             path: urlPath,
             method: 'GET',
             timeout: 3000,
-            agent: getProxyAgent(),
             headers: {
                 'User-Agent': 'EcouteRJ/2.2 (French radio learning app)',
                 Accept: 'application/json'

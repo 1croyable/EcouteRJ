@@ -49,10 +49,6 @@ azure:
   AZURE_TRANSLATOR_KEY: ""
   AZURE_TRANSLATOR_REGION: francecentral
 
-public:
-  BASE_URL: ""
-  SOCKS_URL: ""
-
 asr:
   PYTHON_PATH: python
   MODEL_ID: bofenghuang/whisper-large-v3-french

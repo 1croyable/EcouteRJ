@@ -1,6 +1,5 @@
 const express = require('express');
 const { WebSocketServer } = require('ws');
-const { getConfig } = require('../../config/configLoader');
 const { resolveStation, listStations } = require('../../modules/liveStream/stations');
 const hub = require('../../modules/liveStream/LiveStreamHub');
 const { lookupFrenchTerm } = require('../../modules/liveStream/dictionaryService');
@@ -9,18 +8,7 @@ const MIN_DELAY_SEC = hub.MIN_DELAY_SEC || 3;
 const MAX_BUFFER_SEC = hub.MAX_BUFFER_SEC || 300;
 const router = express.Router();
 
-const getBase = (req) => {
-    const reqHost = req.get('host');
-    try {
-        const b = getConfig('public.BASE_URL');
-        if (b) {
-            const clean = b.replace(/\/+$/, '');
-            const isLocalCfg = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(clean);
-            if (!isLocalCfg || !reqHost) return clean;
-        }
-    } catch (_) { }
-    return `${req.protocol || 'http'}://${reqHost || '127.0.0.1:3000'}`;
-};
+const getBase = (req) => `${req.protocol || 'http'}://${req.get('host') || '127.0.0.1:3000'}`;
 
 const clampOffset = (v) => {
     const n = v !== undefined ? Number(v) : MIN_DELAY_SEC;
