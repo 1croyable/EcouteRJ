@@ -352,16 +352,12 @@ Page({
     return liveHead > 0 && targetStreamSec >= serverEarliest && targetStreamSec <= maxAlignedSec;
   },
 
-  _isCurrentSpeakingLine(idx) {
+  _isPreviewSubtitleLine(idx) {
     const seg = this._segments[idx];
     if (!seg) return false;
-    if (idx === this.data.activeSubIdx) return true;
-    const activeSeg = this.data.activeSubIdx >= 0 ? this._segments[this.data.activeSubIdx] : null;
-    if (activeSeg && seg.parentSeq === activeSeg.parentSeq) return true;
-    if (seg.isFinal === false) return true;
-    const liveHead = this._getLiveHeadSec();
-    if (liveHead > 0 && seg.streamStart > (liveHead - MIN_DELAY_SEC + 0.15)) return true;
-    return false;
+    const sentence = this._subtitlePool.get(seg.parentSeq);
+    const start = sentence ? sentence.streamStart : seg.streamStart;
+    return start > this._getFrontendStreamSec();
   },
 
   _getCurrentStreamSec() {
@@ -772,8 +768,8 @@ Page({
     const bestIdx = this._findClosestSubIdx(this.data.subScrollY);
     const targetY = this._getSnapY(bestIdx);
     const seg = this._segments[bestIdx];
-    const isCurrentSentence = this._isCurrentSpeakingLine(bestIdx);
-    const canJump = !isCurrentSentence && Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
+    const isPreview = this._isPreviewSubtitleLine(bestIdx);
+    const canJump = !isPreview && Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
     this._subManual = true;
 
     this.setData({
@@ -781,7 +777,7 @@ Page({
       subAnimate: true,
       subScrollY: targetY,
       snappedIdx: bestIdx,
-      showJumpBtn: !isCurrentSentence,
+      showJumpBtn: Boolean(seg) && !isPreview,
       canJumpSnapped: canJump
     });
 
@@ -793,7 +789,7 @@ Page({
   handleJumpToSubtitle() {
     const idx = this.data.snappedIdx;
     const seg = this._segments[idx];
-    if (!seg || !this.sid || this._isCurrentSpeakingLine(idx)) return;
+    if (!seg || !this.sid || this._isPreviewSubtitleLine(idx)) return;
     if (!this._isStreamSecPlayable(seg.streamStart)) {
       this.setData({ canJumpSnapped: false });
       wx.showToast({ title: '该段音频已超出缓存范围', icon: 'none' });
@@ -903,6 +899,10 @@ Page({
     const cutoffSeq = segs[refIdx].parentSeq;
     let end = refIdx + 1;
     while (end < segs.length && segs[end].parentSeq === cutoffSeq) end += 1;
+    if (end < segs.length) {
+      const nextSeq = segs[end].parentSeq;
+      while (end < segs.length && segs[end].parentSeq === nextSeq) end += 1;
+    }
     return segs.slice(0, end);
   },
 
@@ -967,7 +967,8 @@ Page({
     }
     const visible = this._getVisibleSegments(displayIdx);
     const frontSentence = this._subtitlePool.get(segs[displayIdx].parentSeq);
-    const waiting = !frontSentence || this._subtitleDisplaySec > frontSentence.streamEnd + 0.15;
+    const hasPreview = visible[visible.length - 1].parentSeq !== segs[displayIdx].parentSeq;
+    const waiting = !hasPreview && (!frontSentence || this._subtitleDisplaySec > frontSentence.streamEnd + 0.15);
     const waitingChanged = waiting !== this.data.subtitleWaiting;
     this._visibleCount = visible.length + (waiting ? 1 : 0);
     const tail = visible[visible.length - 1];
@@ -993,9 +994,18 @@ Page({
     const targetScrollY = shouldFollow ? this._getSnapY(!userCovered && waiting ? visible.length : idx) : this.data.subScrollY;
     const scrollChg = shouldFollow && targetScrollY !== this.data.subScrollY;
     const subChg = this._rSubIdx !== idx || this.data.subtitleState !== 'ready';
-    if (!subChg && this._rWordIdx === wIdx && !scrollChg && !listChg && !waitingChanged) return;
+    let jumpPatch = null;
+    if (this._subManual && !this._subDragging && this.data.snappedIdx >= 0) {
+      const snapped = segs[this.data.snappedIdx];
+      const showJumpBtn = Boolean(snapped) && !this._isPreviewSubtitleLine(this.data.snappedIdx);
+      const canJumpSnapped = showJumpBtn && this._isStreamSecPlayable(snapped.streamStart);
+      if (showJumpBtn !== this.data.showJumpBtn || canJumpSnapped !== this.data.canJumpSnapped) {
+        jumpPatch = { showJumpBtn, canJumpSnapped };
+      }
+    }
+    if (!subChg && this._rWordIdx === wIdx && !scrollChg && !listChg && !waitingChanged && !jumpPatch) return;
 
-    const patch = { activeWordIndex: wIdx, subtitleWaiting: waiting, subtitleStatusText: '字幕加载中...' };
+    const patch = { activeWordIndex: wIdx, subtitleWaiting: waiting, subtitleStatusText: '字幕加载中...', ...jumpPatch };
     let layoutVersion;
     if (listChg) {
       patch.subtitleState = 'ready';
