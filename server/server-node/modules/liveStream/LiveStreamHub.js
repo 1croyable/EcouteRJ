@@ -74,7 +74,7 @@ class StationChannel {
             if (s.ws && s.ws.readyState === 1) wsCount += 1;
         }
         if (wsCount > 0 && this.running && this._burstSettled && !this.subtitleProvider.running) {
-            const seedTargetMs = Math.max(0, this.audioCursorMs - 3500);
+            const seedTargetMs = Math.max(0, this.audioCursorMs - MIN_DELAY_SEC * 1000);
             const seedFrames = this.frames.filter((f) => f.streamTimeMs >= seedTargetMs);
             const seedOriginMs = seedFrames.length ? seedFrames[0].streamTimeMs : this.audioCursorMs;
             console.log(`[LiveStreamHub] [${this.stationConfig.station}] 启动实时 ASR 转录 (origin=${round3(seedOriginMs / 1000)}s, live=${round3(this.audioCursorMs / 1000)}s)`);
@@ -127,6 +127,19 @@ class StationChannel {
                             this._burstTimer = setTimeout(() => {
                                 this._burstTimer = null;
                                 if (!this.running) return;
+                                const keepFromMs = Math.max(0, this.audioCursorMs - MIN_DELAY_SEC * 1000);
+                                let cursor = 0;
+                                this.frames = this.frames
+                                    .filter((f) => f.streamTimeMs >= keepFromMs)
+                                    .map((f) => {
+                                        const rebased = { ...f, streamTimeMs: cursor };
+                                        cursor += f.durationMs;
+                                        return rebased;
+                                    });
+                                this.audioCursorMs = cursor;
+                                for (const s of this.sessions) {
+                                    if (s.joinedAtStreamMs === null) s.joinedAtStreamMs = 0;
+                                }
                                 this._burstSettled = true;
                                 this.onWsChanged();
                                 this._wakeWaiters();
@@ -158,27 +171,30 @@ class StationChannel {
         }, ms);
     }
 
-    _trySlice({ afterFrameId = 0, offsetMs = MIN_DELAY_SEC * 1000, durationMs = 2000 }) {
+    _trySlice({ afterFrameId = 0, offsetMs = MIN_DELAY_SEC * 1000, durationMs = 2000, minStreamMs = 0 }) {
         if (!this._burstSettled) return null;
         const bufferedMs = this.getBufferedMs();
         const minDelayMs = MIN_DELAY_SEC * 1000;
         if (!this.frames.length || bufferedMs < minDelayMs) return null;
 
+        const earliestMs = Math.max(this.frames[0].streamTimeMs, minStreamMs || 0);
+        const sessionBufferedMs = Math.max(0, this.audioCursorMs - earliestMs);
         let startIdx = -1;
         let discontinuous = false;
         let hitCacheStart = false;
 
         if (afterFrameId > 0) {
-            startIdx = this.frames.findIndex((f) => f.id > afterFrameId);
+            startIdx = this.frames.findIndex((f) => f.id > afterFrameId && f.streamTimeMs >= earliestMs);
             if (startIdx === -1) return null;
             if (this.frames[startIdx].id > afterFrameId + 1) discontinuous = true;
         } else {
-            const maxOffsetMs = Math.max(minDelayMs, bufferedMs);
+            const maxOffsetMs = Math.max(minDelayMs, sessionBufferedMs);
             if (offsetMs >= maxOffsetMs) hitCacheStart = true;
             const effectiveOffsetMs = Math.max(minDelayMs, Math.min(offsetMs, maxOffsetMs));
-            const targetMs = Math.max(this.frames[0].streamTimeMs, this.audioCursorMs - effectiveOffsetMs);
+            const targetMs = Math.max(earliestMs, this.audioCursorMs - effectiveOffsetMs);
             startIdx = this.frames.findIndex((f) => f.streamTimeMs >= targetMs);
-            if (startIdx === -1) startIdx = 0;
+            if (startIdx === -1) startIdx = this.frames.findIndex((f) => f.streamTimeMs >= earliestMs);
+            if (startIdx === -1) return null;
         }
 
         if (this.audioCursorMs - this.frames[startIdx].streamTimeMs < durationMs) return null;
@@ -191,7 +207,7 @@ class StationChannel {
         }
 
         const first = selected[0], last = selected[selected.length - 1];
-        if (startIdx === 0) hitCacheStart = true;
+        if (first.streamTimeMs <= earliestMs + 50) hitCacheStart = true;
 
         return {
             buffer: Buffer.concat(selected.map((f) => f.buffer)),
@@ -200,7 +216,7 @@ class StationChannel {
             endSec: round3((last.streamTimeMs + last.durationMs) / 1000),
             durationSec: round3(accMs / 1000),
             offsetSec: round3(Math.max(minDelayMs, this.audioCursorMs - first.streamTimeMs) / 1000),
-            bufferedSec: round3(bufferedMs / 1000),
+            bufferedSec: round3(sessionBufferedMs / 1000),
             discontinuous,
             hitCacheStart
         };
@@ -245,8 +261,9 @@ class StationChannel {
 
     getSubtitlesFor(session, afterSeq = 0) {
         const anchor = session.playbackAnchorSec || 0;
+        const minSec = Math.max(0, (session.joinedAtStreamMs || 0) / 1000, anchor - 5);
         return this.segments
-            .filter((s) => s.seq > afterSeq && s.streamEnd >= Math.max(0, anchor - 5))
+            .filter((s) => s.seq > afterSeq && s.streamEnd >= minSec)
             .map((s) => projectSegmentToPlayback(s, anchor));
     }
 
@@ -277,7 +294,8 @@ class LiveSession {
         this.station = channel.stationConfig.station;
         this.model = channel.stationConfig.model;
         this.delayMs = Math.max(MIN_DELAY_SEC * 1000, delayMs);
-        this.playbackAnchorSec = Math.max(0, round3((channel.audioCursorMs - this.delayMs) / 1000));
+        this.joinedAtStreamMs = channel._burstSettled ? Math.max(0, channel.audioCursorMs - this.delayMs) : null;
+        this.playbackAnchorSec = Math.max(0, round3((this.joinedAtStreamMs || 0) / 1000));
         this.lastActivityAt = Date.now();
         this.ws = null;
         this.wsHadConnected = false;
@@ -337,7 +355,8 @@ class LiveSession {
     pushSubtitle(seg, isUpdate = false) {
         if (!this.ws || this.ws.readyState !== 1) return;
         if (!isUpdate && seg.seq <= this.lastPushedSeq) return;
-        if (seg.streamEnd < Math.max(0, this.playbackAnchorSec - 5)) return;
+        const minSec = Math.max(0, (this.joinedAtStreamMs || 0) / 1000, this.playbackAnchorSec - 5);
+        if (seg.streamEnd < minSec) return;
         this.send({ type: 'subtitle', segment: projectSegmentToPlayback(seg, this.playbackAnchorSec) });
         if (seg.seq > this.lastPushedSeq) this.lastPushedSeq = seg.seq;
     }

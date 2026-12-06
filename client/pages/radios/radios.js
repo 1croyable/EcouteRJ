@@ -1240,6 +1240,8 @@ Page({
     this._pauseStartedAtMs = 0;
     this._tappedToken = null;
     this._audioCache = [];
+    this._segments = [];
+    this._segMap = {};
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;
     this._recordStats(0, true);

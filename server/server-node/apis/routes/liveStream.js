@@ -77,7 +77,8 @@ router.get('/segment', async (req, res) => {
         const seg = await session.channel.waitForSegment({
             afterFrameId,
             offsetMs: offsetSec * 1000,
-            durationMs: durationSec * 1000
+            durationMs: durationSec * 1000,
+            minStreamMs: session.joinedAtStreamMs || 0
         });
         session.touch();
 
