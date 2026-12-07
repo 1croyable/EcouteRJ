@@ -1,200 +1,138 @@
-.statistique-container {
-  width: 100vw;
-  height: 100vh;
-  background-color: #000000;
-  position: relative;
-  overflow: hidden;
+@import "../../styles/account.wxss";
+.stats-page .heading {
+  font-size: 46rpx;
 }
-.statistique-container .logo {
-  position: absolute;
-  top: 2vh;
-  left: 5vw;
+
+.stats-hero {
+  background: #151515;
+  border-radius: 36rpx;
+  padding: 36rpx;
+  color: #ffffff;
 }
-.statistique-container .canvas-container {
-  position: absolute;
-  top: 9.5vh;
-  left: 0;
-  width: 100vw;
-  height: 152vw;
-  z-index: 1;
-  overflow: hidden;
+
+.stats-hero>.muted {
+  color: #aaaaaa;
 }
-.statistique-container .datas {
-  position: absolute;
-  width: 100vw;
-  height: 45vh;
-  bottom: 0;
-  z-index: 2;
+
+.stats-total {
+  display: block;
+  font-size: 58rpx;
+  font-weight: 600;
+  margin: 20rpx 0 32rpx;
+  letter-spacing: -2rpx;
+}
+
+.stats-breakdown {
+  display: flex;
+  gap: 12rpx;
+  border-top: 1rpx solid #ffffff30;
+  padding-top: 26rpx;
+}
+
+.stats-breakdown>view {
+  flex: 1;
+  min-width: 0;
+}
+
+.stats-breakdown text {
+  display: block;
+  font-size: 24rpx;
+  white-space: nowrap;
+}
+
+.stats-breakdown text+text {
+  font-size: 21rpx;
+  color: #aaaaaa;
+  margin-top: 10rpx;
+}
+
+.filters {
+  display: flex;
+  gap: 12rpx;
+  margin: 0 0 24rpx;
+}
+
+.filters button {
+  margin: 0;
+  min-width: 120rpx;
+  padding: 0 24rpx;
+  line-height: 76rpx;
+  font-size: 25rpx;
+  border-radius: 40rpx;
+  background: #242424;
+  color: #aaaaaa;
+}
+
+.filters button.on {
+  background: #151515;
+  color: #ffffff;
+}
+
+.chart-surface {
+  padding: 32rpx 24rpx;
+}
+
+.detailed-chart {
+  display: flex;
+  gap: 18rpx;
+  height: 280rpx;
+}
+
+.chart-column {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: start;
-  align-items: start;
-  gap: 30rpx;
-}
-.statistique-container .datas .toolbar {
-  width: 100vw;
-  height: 50rpx;
-  display: flex;
   align-items: center;
-  gap: 40rpx;
+  gap: 16rpx;
+  font-size: 20rpx;
+  color: #aaaaaa;
 }
-.statistique-container .datas .toolbar .image1 {
-  width: 100rpx;
-  height: 100rpx;
-}
-.statistique-container .datas .toolbar .image2 {
-  width: 60rpx;
-  height: 60rpx;
-}
-.statistique-container .datas .toolbar .toggleBtn {
-  width: 140rpx;
-  height: 50rpx;
-  border-radius: 25rpx;
-  box-shadow: 0 1rpx 5rpx 5rpx #3f3f3f;
-  text-align: center;
-}
-.statistique-container .datas .toolbar .toggleBtn text {
-  color: white;
-  font-weight: bold;
-  font-size: 26rpx;
-  line-height: 26rpx;
-}
-.statistique-container .datas .toolbar .toggleBtnAnime {
-  animation: rouler 400ms ease-in-out 1 forwards;
-}
-.statistique-container .datas .databar {
-  height: 80rpx;
-  border: 1px solid #FF8A65;
-  border-top-right-radius: 40rpx;
-  border-bottom-right-radius: 40rpx;
-  background: linear-gradient(to right, #d9d9d909 0%, #d9d9d970 100%);
-  transform: translateX(-5vw);
+
+.column-track {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.statistique-container .datas .databar .wbcs {
-  display: flex;
+  flex-direction: column;
   justify-content: flex-end;
-  align-items: center;
-  height: 80rpx;
-  width: 150rpx;
-  margin-right: 20rpx;
+  height: 224rpx;
+  width: 100%;
+  max-width: 42rpx;
+  background: linear-gradient(to top,#333333 1rpx,transparent 1rpx);
+  background-size: 100% 25%;
+  border-radius: 8rpx;
+  overflow: hidden;
 }
-.statistique-container .datas .databar .wbcs image {
-  width: 50rpx;
-  height: 50rpx;
+
+.radio-bar {
+  background: #FF9800;
+  border-radius: 8rpx 8rpx 0 0;
+  min-height: 0;
 }
-.statistique-container .datas .databar .wbcs text {
-  color: white;
-  font-size: 30rpx;
-  line-height: 30rpx;
+
+.chart-empty {
+  display: block;
+  text-align: center;
+  font-size: 23rpx;
+  line-height: 1.8;
+  color: #aaaaaa;
+  margin-top: 28rpx;
 }
-.statistique-container .datas .databar > text {
-  color: white;
-  font-size: 30rpx;
-  line-height: 30rpx;
+
+.daily-list {
+  margin-top: 28rpx;
 }
-.statistique-container .datas .databar > text:first-child {
-  margin-left: calc(5vw + 40rpx);
+
+.daily-list .row {
+  min-height: 88rpx;
+  font-size: 26rpx;
 }
-.statistique-container .datas .databar > text:last-child {
-  margin-right: 40rpx;
+
+.error {
+  display: block;
+  color: #FFCC80;
+  font-size: 25rpx;
+  line-height: 1.6;
+  margin: 24rpx 4rpx;
 }
-.statistique-container .datas .jelly {
-  animation-name: jelly;
-  animation-duration: 400ms;
-  animation-timing-function: ease-in-out;
-  animation-fill-mode: both;
-  animation-iteration-count: 1;
-  will-change: transform;
-}
-.statistique-container .datas .left-in {
-  animation: left-in 1.8s cubic-bezier(0.6, 0, 0.4, 1) 1 forwards;
-}
-.statistique-container .back-ball1 {
-  position: absolute;
-  width: 40vw;
-  height: 40vw;
-  border-radius: 50%;
-  border: 2px solid #ff896556;
-  background: rgba(255, 138, 101, 0.08);
-  left: -30vw;
-  top: 78vh;
-  z-index: 0;
-  animation: ball1-in 1.5s cubic-bezier(0.6, 0, 0.4, 1) 1 forwards;
-}
-.statistique-container .back-ball2 {
-  position: absolute;
-  width: 28vw;
-  height: 28vw;
-  border-radius: 50%;
-  border: 2px solid #FF8A6556;
-  background: rgba(255, 138, 101, 0.08);
-  right: -32vw;
-  bottom: -38vh;
-  z-index: 0;
-  animation: ball2-in 2s cubic-bezier(0.6, 0, 0.4, 1) 1 forwards;
-}
-@keyframes ball1-in {
-  from {
-    left: -30vw;
-    top: 78vh;
-    opacity: 0.2;
-  }
-  to {
-    left: 2vw;
-    top: 58vh;
-    opacity: 1;
-  }
-}
-@keyframes ball2-in {
-  from {
-    right: -32vw;
-    bottom: -38vh;
-    opacity: 0.2;
-  }
-  to {
-    right: 12vw;
-    bottom: 10vh;
-    opacity: 1;
-  }
-}
-@keyframes left-in {
-  from {
-    transform: translateX(-100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-@keyframes jelly {
-  0% {
-    transform: scale(1) translateX(-5vw);
-  }
-  30% {
-    transform: scale(1.05) translateX(-5vw);
-  }
-  50% {
-    transform: scale(0.95) translateX(-5vw);
-  }
-  70% {
-    transform: scale(1.05) translateX(-5vw);
-  }
-  100% {
-    transform: scale(1) translateX(-5vw);
-  }
-}
-@keyframes rouler {
-  0% {
-    transform: rotateX(0);
-  }
-  35% {
-    transform: rotateX(180deg);
-  }
-  100% {
-    transform: rotateX(360deg);
-  }
-}
+
+
+.filters button { transition: background-color .18s, transform .16s, opacity .16s; }

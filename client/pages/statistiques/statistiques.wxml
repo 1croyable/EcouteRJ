@@ -1,53 +1,42 @@
-<view class="statistique-container">
-  <view class="logo">
-    <logo></logo>
+<view class="page stats-page">
+  <text class="eyebrow">AU FIL DES JOURS</text>
+  <text class="heading">每一分钟，都算数。</text>
+  <view class="stats-hero">
+    <text class="muted">累计收听</text>
+    <text class="stats-total">{{total}}</text>
+    <view class="stats-breakdown">
+      <view>
+        <text>{{today}}</text>
+        <text>今日收听</text>
+      </view>
+      <view>
+        <text>{{words}}</text>
+        <text>查词次数</text>
+      </view>
+    </view>
   </view>
-  <view class="canvas-container">
-    <canvas type="webgl" id="webgl" style="width: 100vw; height: 45vh;" disable-scroll="true"></canvas>
-  </view>
-  <view class="datas">
-    <view class="toolbar">
-      <image class="image1" mode="scaleToFill" style="padding-left: 15rpx;" src="/src/菱形.svg"></image>
-      <view class="{{showAnim ? 'toggleBtn toggleBtnAnime' : 'toggleBtn'}}" style="{{showpodcast ? 'background-color: #FF9800;' : 'background-color: #673AB7'}}" catch:tap="toogleShowFlag">
-        <text wx:if="{{showpodcast}}">podcast</text>
-        <text wx:else>radio</text>
-      </view>
-    </view>
-    <view catch:tap="handleJelly" data-no="1" class="{{ leftInFlag ? 'left-in' : ''}}">
-      <view style="width: 45vw;" class="{{showJelly === '1' ? 'jelly databar' : 'databar' }}">
-        <text>一共签到</text>
-        <text>{{totalCheckIns}}天</text>
-      </view>
-    </view>
-    <view catch:tap="handleJelly" data-no="2" class="{{ leftInFlag ? 'left-in' : ''}}">
-      <view style="width: 55vw;" class="{{showJelly === '2' ? 'jelly databar' : 'databar' }}">
-        <text>已连续签到</text>
-        <text>{{consecutiveCheckIns}}天</text>
-      </view>
-    </view>
-    <view catch:tap="handleJelly" data-no="3" class="{{ leftInFlag ? 'left-in' : ''}}">
-      <view style="width: 65vw;" class="{{showJelly === '3' ? 'jelly databar' : 'databar' }}">
-        <text>播客完播次数</text>
-        <view class="wbcs">
-          <image src="/src/完播次数.png" mode="scaleToFill"></image>
-          <text>x {{totalCompleted}}</text>
+  <text class="section-title">近七天 · {{weekTime}}</text>
+  <view class="surface chart-surface">
+    <view wx:if="{{loading}}" class="empty">正在整理你的收听记录…</view>
+    <block wx:else>
+      <view class="detailed-chart">
+        <view wx:for="{{days}}" wx:key="day" class="chart-column">
+          <view class="column-track">
+            <view class="radio-bar" style="height:{{item.barHeight}}%"/>
+          </view>
+          <text>{{item.label}}</text>
         </view>
       </view>
-    </view>
-    <view catch:tap="handleJelly" data-no="4" class="{{ leftInFlag ? 'left-in' : ''}}">
-      <view style="width: 75vw;" class="{{showJelly === '4' ? 'jelly databar' : 'databar' }}">
-        <text>播客总收听时长</text>
-        <text>{{totalPodcast}}min</text>
-      </view>
-    </view>
-    <view style="width: 85vw;" catch:tap="handleJelly" data-no="5" class="{{ leftInFlag ? 'left-in' : '' }}">
-      <view class="{{showJelly === '5' ? 'jelly databar' : 'databar' }}">
-        <text>电台总收听时长</text>
-        <text>{{totalRadio}}min</text>
-      </view>
+      <text wx:if="{{!hasData && !error}}" class="chart-empty">还没有收听记录，去听一段喜欢的节目吧。</text>
+    </block>
+  </view>
+  <text wx:if="{{error}}" class="error">{{error}}</text>
+  <view wx:if="{{days.length}}" class="surface daily-list">
+    <view wx:for="{{days}}" wx:key="day" class="row">
+      <text class="row-main">{{item.label}}</text>
+      <text class="muted">{{item.time}}</text>
     </view>
   </view>
-
-  <view class="back-ball1"></view>
-  <view class="back-ball2"></view>
+  <text class="footnote">统计记录实际收听时长，跳转进度不会累计。
+查词次数按点击词语查询的次数计算。</text>
 </view>

@@ -1,104 +1,20 @@
-const app = getApp();
-const { API_BASE } = require('../../config');
-
+const session = require('../../utils/session');
 Page({
-  data: {
-    isLoggingIn: false
+  data: { isLoggingIn: false, error: '', returning: false },
+  onLoad() { this.setData({ returning: Boolean(session.restore()?.token) }); },
+  async handleLogin() {
+    if (this.data.isLoggingIn) return;
+    this.setData({ isLoggingIn: true, error: '' });
+    try {
+      await session.login();
+      wx.switchTab({ url: '/pages/radios/radios', fail: () => {
+        this.setData({ isLoggingIn: false, error: '页面打开失败，请重试' });
+      } });
+    } catch (error) { this.setData({ isLoggingIn: false, error: error.message || '登录失败，请重试' }); }
   },
-
-  handleLogin() {
-    if (this.data.isLoggingIn || this._loginLock) return;
-    this._loginLock = true;
-    this.setData({ isLoggingIn: true });
-
-    const unlock = () => {
-      this._loginLock = false;
-      this.setData({ isLoggingIn: false });
-    };
-
-    wx.getUserProfile({
-      desc: "登录，以便咪能记住你",
-      success: (res) => {
-
-        wx.login({
-          success: (loginRes) => {
-            // 存下这个临时的登录凭证
-            wx.request({
-
-
-              url: `${API_BASE}/user/login`,
-              method: "POST",
-              data: {
-                code: loginRes.code,
-                username: res.userInfo.nickName,
-                avatar_url: res.userInfo.avatarUrl
-              },
-              success: (response) => {
-                if (response.data && response.data.status === "success") {
-                  wx.showToast({ title: "Login successful", icon: "success" });
-                  const created_at = new Date(response.data.userInfo.created_at).getTime();
-                  const now = Date.now();
-                  const days = Math.floor((now - created_at) / (24 * 60 * 60 * 1000));
-
-                  app.globalData.userInfo = Object.assign({}, res.userInfo, response.data.userInfo, { openid: response.data.openid, logs: response.data.logs, days });
-                  console.log('成功获取用户信息：', app.globalData.userInfo)
-                  wx.redirectTo({
-                    url: '../radios/radios',
-                  })
-                } else {
-                  wx.showToast({ title: "Login failed", icon: "error" });
-                  unlock();
-                }
-              },
-              fail: (err) => {
-                console.error("Login failed:", err);
-                wx.showToast({ title: "Server error", icon: "error" });
-                unlock();
-              }
-            });
-          },
-          fail: (err) => {
-            console.error("wx.login failed:", err);
-            wx.showToast({ title: "Login failed", icon: "error" });
-            unlock();
-          }
-        });
-      },
-      fail: (err) => {
-        console.error("User denied login:", err);
-        wx.showToast({ title: "Login canceled", icon: "none" });
-        unlock();
-      }
-    });
+  privacy() {
+    if (wx.openPrivacyContract) wx.openPrivacyContract({ fail: () => this.explain() });
+    else this.explain();
   },
-
-  onLoad(options) { },
-
-  onReady() {
-
-  },
-
-  onShow() {
-
-  },
-
-  onHide() {
-
-  },
-
-  onUnload() {
-
-  },
-
-  onPullDownRefresh() {
-
-  },
-
-  onReachBottom() {
-
-  },
-
-  onShareAppMessage() {
-
-  }
-})
+  explain() { wx.showModal({ title: '登录与个人资料', content: '微信登录用于识别账户、同步收听记录。头像和昵称可在登录后自愿填写。隐私保护指引可在小程序右上角「…」中查看。', showCancel: false, confirmText: '知道了' }); }
+});

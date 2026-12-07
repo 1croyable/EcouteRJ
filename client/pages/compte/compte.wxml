@@ -1,36 +1,43 @@
 <view id="compte-main">
   <view class="user-info">
-    <view bind:tap="handleJelly" data-type="1" class="{{jellyActive === '1' ? 'avatar jelly' : 'avatar' }}">
-      <image hidden="{{!avatarUrl}}" src="{{avatarUrl}}" mode="scaleToFill"></image>
+    <view bindtap="profile" class="avatar" hover-class="row-pressed">
+      <image hidden="{{!user.avatarUrl}}" src="{{user.avatarUrl}}" binderror="avatarError" mode="scaleToFill"></image>
     </view>
     <view class="infos">
-      <text>{{userName}}</text>
+      <text>{{user.username || '法语听友'}}</text>
       <text>{{bienvenuText}}</text>
     </view>
   </view>
-  <view bind:tap="handleJelly" data-type="2" class="{{jellyActive === '2' ? 'vip jelly-vip' : 'vip'}}">
-    <view class="ifNotVIP" wx:if="{{!ifVIP}}">
-      <button class="watchAdBtn" open-type="share" catch:tap="checkIn">
-        <image mode="scaleToFill" src="/src/分享按钮.svg"></image>
-        <text>分享以签到</text>
-      </button>
-    </view>
-    <view class="vipImage">
-      <image mode="scaleToFill" src="/src/VIP.svg"></image>
-    </view>
-    <view class="texts">
-      <text>Profitez des avantages prémium</text>
-      <text>Profitez de vos podcasts avec IA interpréteur et sans publicité</text>
-    </view>
+  <view class="statistics-inline" bindtap="statistics" hover-class="row-pressed">
+    <view class="stats-title"><text>收听统计</text><image src="/src/右箭头.svg"/></view>
+    <view class="stats-values"><view><text>{{today}}</text><text>今日收听</text></view><view><text>{{totalListen}}</text><text>累计收听</text></view><view><text>{{words}} 次</text><text>累计查词</text></view></view>
+    <text class="sync-status">{{status}}</text>
   </view>
   <view class="otherPages">
-    <block wx:for="{{otherpages}}" wx:key="index">
-      <compte-plus-pages text="{{item.text}}" path="{{item.path}}"></compte-plus-pages>
-    </block>
+    <button class="account-link" bindtap="profile" hover-class="row-pressed"><text>个人资料</text><image src="/src/右箭头.svg"/></button>
+    <button class="account-link" bindtap="openReading" hover-class="row-pressed"><text>字幕阅读 · {{reading.name}}</text><image src="/src/右箭头.svg"/></button>
+    <button class="account-link" bindtap="privacy" hover-class="row-pressed"><text>隐私保护指引</text><image src="/src/右箭头.svg"/></button>
   </view>
   <view class="publicAccount">
     <image mode="scaleToFill" src="/src/个人主页公众号引导.png"></image>
   </view>
+  <button class="account-logout" loading="{{loggingOut}}" disabled="{{loggingOut}}" bindtap="logout">退出登录</button>
 </view>
-
-<tabbar activate="1"></tabbar>
+<page-container show="{{readingSheet}}" position="bottom" round bindafterleave="closeReading">
+  <view class="sheet">
+    <text class="sheet-title">舒服地读，慢慢地听。</text>
+    <text class="muted">字号与行距一起调整，返回直播即生效。</text>
+    <view class="surface choices">
+      <button wx:for="{{choices}}" wx:key="id" class="row {{reading.id === item.id ? 'selected' : ''}}" hover-class="pressed" bindtap="chooseReading" data-id="{{item.id}}">
+        <view class="row-main">
+          <text>{{item.name}}</text>
+          <text class="row-note">{{item.note}}</text>
+        </view>
+        <text wx:if="{{reading.id === item.id}}" class="check">✓</text>
+      </button>
+    </view>
+    <view class="reading-preview" style="font-size:{{reading.font}}rpx;line-height:{{reading.line}}rpx">Le plaisir d’écouter,
+un mot à la fois.</view>
+    <button class="sheet-close" bindtap="closeReading">完成</button>
+  </view>
+</page-container>

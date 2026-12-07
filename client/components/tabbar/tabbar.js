@@ -27,7 +27,7 @@ Component({
         default:
           return;
       }
-      wx.redirectTo({
+      wx.switchTab({
         url: targetUrl
       });
     }

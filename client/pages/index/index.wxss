@@ -110,3 +110,5 @@ Page #log-in text {
   font-style: normal;
   font-display: swap;
 }
+
+.login-error { position:absolute; top:1210rpx; left:10vw; width:80vw; color:#FFCC80; font-size:24rpx; text-align:center; }

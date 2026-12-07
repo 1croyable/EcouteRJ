@@ -1,0 +1,238 @@
+page {
+  background: #000000;
+  color: #ffffff;
+  font-family: -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font-size: 28rpx;
+}
+
+button {
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+button: :after {
+  border: 0;
+}
+
+button[disabled] {
+  opacity: .5;
+}
+
+.page {
+  padding: 42rpx 36rpx 64rpx;
+  box-sizing: border-box;
+  min-height: 100vh;
+  animation: arrive .32s ease-out both;
+}
+
+.eyebrow {
+  font-size: 20rpx;
+  letter-spacing: 4rpx;
+  color: #FFCC80;
+  font-weight: 600;
+  display: block;
+}
+
+.heading {
+  font-size: 52rpx;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: -1rpx;
+  margin: 12rpx 0 32rpx;
+  display: block;
+}
+
+.muted {
+  color: #aaaaaa;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.chevron {
+  color: #bbbbbb;
+  font-size: 36rpx;
+  margin-left: auto;
+  font-weight: 300;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  display: block;
+  margin: 40rpx 4rpx 20rpx;
+}
+
+.surface {
+  background: #111111;
+  border: 1rpx solid #333333;
+  border-radius: 32rpx;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 108rpx;
+  padding: 24rpx 28rpx;
+  box-sizing: border-box;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  font-size: 28rpx;
+  line-height: 1.5;
+  border-radius: 0;
+  margin: 0;
+}
+
+.row+.row {
+  border-top: 1rpx solid #444444;
+}
+
+.row-icon {
+  width: 38rpx;
+  height: 38rpx;
+  margin-right: 22rpx;
+  flex-shrink: 0;
+}
+
+.row-main {
+  flex: 1;
+}
+
+.row-note {
+  display: block;
+  color: #aaaaaa;
+  font-size: 22rpx;
+  margin-top: 3rpx;
+}
+
+.row-value {
+  font-size: 24rpx;
+  color: #aaaaaa;
+  margin-right: 12rpx;
+}
+
+.press {
+  transition: transform .16s ease,opacity .16s ease,background-color .16s ease;
+}
+
+.pressed {
+  transform: scale(.975);
+  opacity: .72;
+}
+
+.row.pressed {
+  background: #444444;
+  transform: none;
+  opacity: 1;
+}
+
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 104rpx;
+  background: #EF6C00;
+  color: #fff;
+  border-radius: 26rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  margin: 36rpx 0 0;
+  line-height: 104rpx;
+}
+
+.footnote {
+  font-size: 22rpx;
+  line-height: 1.8;
+  color: #aaaaaa;
+  text-align: center;
+  margin: 32rpx 12rpx 0;
+}
+
+.empty {
+  padding: 48rpx 24rpx;
+  text-align: center;
+  color: #aaaaaa;
+  line-height: 1.8;
+  font-size: 26rpx;
+}
+
+.avatar {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 36rpx;
+  background: #333333;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar image {
+  width: 100%;
+  height: 100%;
+}
+
+.avatar .fallback {
+  width: 52rpx;
+  height: 52rpx;
+  opacity: .5;
+}
+
+.sheet {
+  background: #000000;
+  padding: 36rpx 36rpx calc(36rpx + env(safe-area-inset-bottom));
+  border-radius: 36rpx 36rpx 0 0;
+}
+
+.sheet-title {
+  font-size: 36rpx;
+  font-weight: 600;
+  margin: 0 0 12rpx;
+  display: block;
+}
+
+.sheet-close {
+  margin-top: 24rpx;
+  border-radius: 24rpx;
+  background: #333333;
+  font-size: 28rpx;
+  line-height: 88rpx;
+}
+
+.selected {
+  background: #2e1b09;
+  color: #FFA726;
+}
+
+.check {
+  margin-left: auto;
+  color: #FFA726;
+  font-size: 30rpx;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12rpx);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .page,.press {
+    animation: none;
+    transition: none;
+  }
+
+}
+
+.footnote, .about-copy { white-space: pre-line; }
+.row { transition: background-color .16s, opacity .16s; }

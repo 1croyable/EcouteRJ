@@ -3,7 +3,8 @@
     "pages/index/index",
     "pages/radios/radios",
     "pages/compte/compte",
-    "pages/modifier-le-profil/modifier-le-profil"
+    "pages/modifier-le-profil/modifier-le-profil",
+    "pages/statistiques/statistiques"
   ],
   "window": {
     "navigationBarTextStyle": "white",
@@ -15,5 +16,20 @@
   "style": "v2",
   "componentFramework": "glass-easel",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "tabBar": {
+    "custom": true,
+    "color": "#81796c",
+    "selectedColor": "#ae4d21",
+    "list": [
+      {
+        "pagePath": "pages/radios/radios",
+        "text": "听直播"
+      },
+      {
+        "pagePath": "pages/compte/compte",
+        "text": "我的"
+      }
+    ]
+  }
 }

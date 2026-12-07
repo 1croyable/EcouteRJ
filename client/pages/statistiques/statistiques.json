@@ -1,5 +1,8 @@
 {
-  "usingComponents": {
-    "logo": "/components/logo"
-  }
+  "navigationBarTitleText": "收听统计",
+  "navigationBarBackgroundColor": "#EF6C00",
+  "navigationBarTextStyle": "white",
+  "backgroundColor": "#000000",
+  "usingComponents": {},
+  "enablePullDownRefresh": true
 }

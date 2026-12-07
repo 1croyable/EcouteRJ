@@ -1,6 +1,8 @@
 const app = getApp();
 
 const { API_BASE } = require('../../config');
+const activity = require('../../utils/activity');
+const reading = require('../../utils/reading');
 const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
@@ -223,28 +225,21 @@ Page({
     return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
   },
 
-  _recordStats(sec, flush = false) {
-    const user = app.globalData.userInfo;
-    if (!user || !user.openid) return;
+  _recordStats(flush = false) {
     if (flush) {
-      if (!Object.keys(app.globalData.listening_statistics || {}).length) return;
-      wx.request({
-        url: `${API_BASE}/poadcast/saveDailyListening`,
-        method: 'POST',
-        data: { wechat_openid: user.openid, listening_statistics: app.globalData.listening_statistics, category: 'radio' },
-        complete() { app.globalData.listening_statistics = {}; app.globalData.last_listening_statistics_sec = undefined; }
-      });
+      this._statsClock = null;
+      activity.persist();
+      activity.flush().catch(() => {});
       return;
     }
-    const day = new Date().toISOString().slice(0, 10);
-    const last = app.globalData.last_listening_statistics_sec;
-    if (last !== undefined && Math.abs(sec - last) < 5) {
-      app.globalData.listening_statistics[day] = (app.globalData.listening_statistics[day] || 0) + Math.abs(sec - last);
-    }
-    app.globalData.last_listening_statistics_sec = sec;
+    const clock = this._audioCtx && this._audioCtx.currentTime;
+    const previous = this._statsClock;
+    this._statsClock = clock;
+    if (previous != null && Number.isFinite(clock) && clock > previous && clock - previous < 5) activity.add('radio', clock - previous);
   },
 
   _destroyAudioCtx() {
+    this._statsClock = null;
     this._clearAudioNodes();
     if (this._audioCtx) {
       const oldCtx = this._audioCtx;
@@ -425,18 +420,24 @@ Page({
     }
   },
 
+  _syncTabVisibility() {
+    const tab = this.getTabBar && this.getTabBar();
+    if (tab && tab.data.selected === 0 && tab.data.hidden !== this.data.isPlaying) tab.setData({ hidden: this.data.isPlaying });
+  },
+
   _startUiTicker() {
     clearInterval(this._uiTimer);
     this._uiTimer = setInterval(() => {
       if (!this.sid) return;
+      this._syncTabVisibility();
       this._syncLiveLag();
       const streamSec = this._getCurrentStreamSec();
       this._syncSubtitles(streamSec);
-      if (!this.data.isPlaying || this._isPaused) return;
+      if (!this.data.isPlaying || this._isPaused) { this._statsClock = null; return; }
       const rel = Math.max(0, streamSec - (this._initialStreamSec || 0));
       const elapsedText = this.formatDuration(rel);
       if (elapsedText !== this.data.elapsedText) this.setData({ elapsedText });
-      this._recordStats(rel);
+      this._recordStats();
     }, 100);
   },
 
@@ -678,7 +679,7 @@ Page({
   },
 
   _getSubItemPx() {
-    return 54 * ((this.windowWidth || 375) / 750);
+    return (this._reading || reading.current()).line * ((this.windowWidth || 375) / 750);
   },
 
   _getSubBoxPx() {
@@ -895,7 +896,7 @@ Page({
     const winW = this.windowWidth || 375;
     const rpxToPx = winW / 750;
     const availPx = winW * 0.88 * 0.95 * 0.95 - 96 * rpxToPx;
-    const fontPx = 24 * rpxToPx;
+    const fontPx = (this._reading || reading.current()).font * rpxToPx;
     return { maxLinePx: Math.max(150, availPx * 0.92), fontPx, rpxToPx };
   },
 
@@ -933,7 +934,7 @@ Page({
       }
       const lines = splitSegmentToLines(seg, maxLinePx, fontPx, rpxToPx);
       if (!lines.length) continue;
-      pool.set(seg.seq, { revision: seg.revision, signature: segSig, streamStart: seg.streamStart, streamEnd: seg.streamEnd });
+      pool.set(seg.seq, { revision: seg.revision, signature: segSig, streamStart: seg.streamStart, streamEnd: seg.streamEnd, source: seg });
 
       if (old) {
         const firstIdx = this._segments.findIndex((x) => x.parentSeq === seg.seq);
@@ -1096,6 +1097,8 @@ Page({
 
     const surface = cleanSurface(group.map((w) => w.word).join(' '));
     if (!surface) return;
+    activity.add('words', 1);
+    activity.persist();
     const isPhrase = group.length > 1;
     const lookup = buildLookupTerm(surface, isPhrase);
 
@@ -1428,7 +1431,7 @@ Page({
     this._lastVisTailKey = '';
     this._cachePlayIdx = null;
     this._cacheTrimSec = 0;
-    this._recordStats(0, true);
+    this._recordStats(true);
 
     if (this._dictReqTask) { try { this._dictReqTask.abort(); } catch (_) { } this._dictReqTask = null; }
     this._dictReqSeq = (this._dictReqSeq || 0) + 1;
@@ -1444,6 +1447,7 @@ Page({
       showJumpBtn: false,
       snappedIdx: -1
     });
+    this._syncTabVisibility();
     return (notify && oldSid) ? this._stopSession(oldSid) : Promise.resolve();
   },
 
@@ -1548,7 +1552,7 @@ Page({
   },
 
   onLoad() {
-    const sys = wx.getSystemInfoSync();
+    const sys = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.windowHeight = sys.windowHeight;
     this.windowWidth = sys.windowWidth || 375;
     this._token = this._gen = 0;
@@ -1579,7 +1583,36 @@ Page({
     this.setData({ pageMounted: true });
   },
 
-  onShow() { wx.hideHomeButton(); },
+  onShow() {
+    wx.hideHomeButton();
+    const tab = this.getTabBar && this.getTabBar();
+    if (tab) tab.setData({ selected: 0, hidden: this.data.isPlaying });
+    const next = reading.current();
+    if (!this._reading || this._reading.id !== next.id) {
+      this._reading = next;
+      this.setData({ subtitleStyle: `--subtitle-font:${next.font}rpx;--subtitle-line:${next.line}rpx;--subtitle-token-height:${next.font + 16}rpx;--subtitle-token-half:${-(next.font + 16) / 2}rpx;--subtitle-token-line:${next.font + 8}rpx;--subtitle-entry:${next.line * .75}rpx;` });
+      if (this._subtitlePool && this._subtitlePool.size) {
+        const source = Array.from(this._subtitlePool.values()).map(item => item.source).filter(Boolean);
+        this._subtitlePool.clear();
+        this._segments = [];
+        this._lastVisTailKey = null;
+        this._subManual = false;
+        this._subDragging = false;
+        this._rSubIdx = -2;
+        this._rWordIdx = -2;
+        this._clearSubReturnTimer();
+        this.setData({ showJumpBtn: false, snappedIdx: -1, subDragging: false, subAnimate: false });
+        this._upsertSubtitles(source);
+        if (this.data.activeSubIdx >= 0) this.setData({ subScrollY: this._getSnapY(this.data.activeSubIdx), subAnimate: false });
+      }
+    }
+    if (this.sid) this._syncSubtitles(this._getCurrentStreamSec(), true);
+  },
+
+  onHide() {
+    activity.persist();
+    activity.flush().catch(() => {});
+  },
 
   onUnload() {
     clearTimeout(this.timer);

@@ -1,4 +1,4 @@
-<view class="radio-container">
+<view class="radio-container" style="{{subtitleStyle}}">
   <view id="top-texts">
     <text class="direct">Directs</text>
     <text class="playingName">{{playingName}}</text>
@@ -137,10 +137,6 @@
   </view>
 </view>
 
-<view id="tabbar-container" class="{{ isPlaying ? 'hideTabbar' : ''}}">
-  <tabbar activate="0"></tabbar>
-</view>
-
 <page-container
   show="{{dictVisible}}"
   position="bottom"
@@ -170,7 +166,7 @@
       <text class="dict-lookup-sub" wx:if="{{!dictLemma && dictLookup && dictLookup !== dictWord}}">词条：{{dictLookup}}</text>
     </view>
 
-    <scroll-view class="dict-scroll" scroll-y="true">
+    <scroll-view class="dict-scroll" scroll-y="true" enhanced="{{true}}" bounces="{{true}}" show-scrollbar="{{false}}">
       <view class="dict-loading-box" wx:if="{{dictLoading}}">
         <text class="dict-loading-text">查询中...</text>
       </view>

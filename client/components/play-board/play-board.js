@@ -1,3 +1,4 @@
+const activity = require('../../utils/activity');
 const { API_BASE } = require('../../config');
 Component({
 
@@ -192,21 +193,11 @@ Component({
 
       // 监听1：进度变化
       this._progressWatcher = ({ time, tourner }) => {
-        // 记录用户的每天播放进度, last_listening_statistics_sec默认是undefined
-        const date = new Date().toISOString().slice(0,10);
-        if(!app.globalData.last_listening_statistics_sec) {
-          console.log("初次记录，要初始化")
-          // 初次记录，就初始化，这里不用管后端是否已经有记录了，在后端的行为是加上本次的，这只是本次的记录
-          app.globalData.last_listening_statistics_sec = time;
-          app.globalData.listening_statistics[date] = 0;
-        } else {
-          // 不是初次记录，就更新时长
-          if (!tourner) {
-            app.globalData.listening_statistics[date] += Math.abs(app.globalData.last_listening_statistics_sec - time);
-          }
-          // 如果是跳转过来的，就不用记录，但是要更新上次的位置。
-          app.globalData.last_listening_statistics_sec = time;
+        const statsNow = Date.now();
+        if (app.globalData.isPlaying && !tourner && this._statsAt && statsNow - this._statsAt < 5000) {
+          activity.add('podcast', (statsNow - this._statsAt) / 1000);
         }
+        this._statsAt = statsNow;
 
         const formattedTime = that.formatTime(time);
 
@@ -381,6 +372,7 @@ Component({
 
       // 监:4：isPlaying变化
       this._isPlayingHandler = (isPlaying) => {
+        this._statsAt = null;
         this.setData({
           isPlaying
         })

@@ -1,17 +1,12 @@
 const { API_BASE } = require('./config');
 App({
   onLaunch() {
-    // 展示本地存储能力
-    const logs = wx.getStorageSync('logs') || []
-    logs.unshift(Date.now())
-    wx.setStorageSync('logs', logs)
-
-    // 登录
-    wx.login({
-      success: res => {
-        // 发送 res.code 到后台换取 openId, sessionKey, unionId
-      }
-    })
+    require('./utils/session').restore(this);
+  },
+  onHide() {
+    const activity = require('./utils/activity');
+    activity.persist();
+    activity.flush().catch(() => {});
   },
   globalData: {
     userInfo: null,
@@ -27,8 +22,6 @@ App({
     saving: false, // 表示当前是否正在保存，如果有就放弃现在的保存过程
     shareIntent: {},
     togglePlayBoardUp: false,
-    listening_statistics: {},
-    last_listening_statistics_sec: undefined,
   },
 
   eventBus: {},
@@ -94,19 +87,7 @@ App({
     const app = getApp();
     if (app.globalData.saving) return;
     else app.globalData.saving = true;
-    // 异步地发起一个listening_statistics记录
-    console.log("listening_statistics", app.globalData.listening_statistics)
-    wx.request({
-      url: `${API_BASE}/poadcast/saveDailyListening`,
-      method: 'POST',
-      data: {
-        'wechat_openid': app.globalData.userInfo.openid,
-        'listening_statistics': app.globalData.listening_statistics,
-        'category': 'podcast'
-      },
-      success(res) { console.log('记录当天播放时长成功', res); app.globalData.listening_statistics = {}; app.globalData.last_listening_statistics_sec = undefined; },
-      fail: function (err) { console.error(err); app.globalData.listening_statistics = {}; app.globalData.last_listening_statistics_sec = undefined; }
-    });
+    require('./utils/activity').flush().catch(() => {});
 
     return new Promise((resolve, reject) => {
       const app = getApp();
