@@ -52,7 +52,7 @@ azure:
 asr:
   PYTHON_PATH: python
   MODEL_ID: bofenghuang/whisper-large-v3-french
-  MODEL_DIR: ""
+  MODEL_DIR: ""        # 本地完整HF模型目录或LoRA目录 (如 ../../model)
   WORKER_HOST: 127.0.0.1
   WORKER_PORT: 3099
   FFMPEG_PATH: ffmpeg

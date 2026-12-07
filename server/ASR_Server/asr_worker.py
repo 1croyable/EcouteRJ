@@ -272,6 +272,7 @@ class WhisperCudaEngine:
     def __init__(self, model_id, model_dir=""):
         self.model_id = model_id
         self.model_dir = model_dir
+        self.adapter_dir = None
         self.device = "cuda:0"
         self.device_name = ""
         self.pipe = None
@@ -306,7 +307,8 @@ class WhisperCudaEngine:
             raise RuntimeError("CUDA GPU not available")
         t0 = time.perf_counter()
         self.device_name = torch.cuda.get_device_name(0)
-        source = self.model_dir if (self.model_dir and os.path.isdir(self.model_dir)) else self.model_id
+        is_lora = bool(self.model_dir and os.path.isfile(os.path.join(self.model_dir, "adapter_config.json")))
+        source = self.model_id if is_lora else (self.model_dir if (self.model_dir and os.path.isdir(self.model_dir)) else self.model_id)
         print(f"[ASR_Worker] Loading {source} on {self.device_name} (FP16)...", flush=True)
 
         dtype = torch.float16
@@ -315,6 +317,11 @@ class WhisperCudaEngine:
             model = AutoModelForSpeechSeq2Seq.from_pretrained(source, dtype=dtype, **load_kwargs)
         except TypeError:
             model = AutoModelForSpeechSeq2Seq.from_pretrained(source, torch_dtype=dtype, **load_kwargs)
+        if is_lora:
+            from peft import PeftModel
+            print(f"[ASR_Worker] Merging LoRA adapter from {self.model_dir}...", flush=True)
+            model = PeftModel.from_pretrained(model, self.model_dir).merge_and_unload()
+            self.adapter_dir = self.model_dir
         model.to(self.device).eval()
         proc = AutoProcessor.from_pretrained(source)
 
@@ -417,6 +424,7 @@ def make_handler(engine):
                 "status": "ready" if engine.ready else ("error" if engine.load_error else "loading"),
                 "error": engine.load_error,
                 "model": engine.model_id,
+                "adapter": engine.adapter_dir,
                 "backend": "cuda",
                 "device": engine.device,
                 "deviceName": engine.device_name,
