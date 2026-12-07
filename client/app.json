@@ -17,6 +17,7 @@
   "componentFramework": "glass-easel",
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents",
+  "requiredBackgroundModes": ["audio"],
   "tabBar": {
     "custom": true,
     "color": "#81796c",

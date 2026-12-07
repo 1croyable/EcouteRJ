@@ -1,11 +1,11 @@
 <view class="tabbar-wrapper {{hidden ? 'is-hidden' : ''}}"><view class="tabbar-container">
 
-  <view class="tab-item" bindtap="change" data-index="0">
+  <view class="tab-item" bindtap="change" data-index="0" hover-class="tab-pressed" hover-stay-time="80">
     <image class="tab-icon" src="{{selected === 0 ? '/src/icon_电台-activate.svg' : '/src/icon_电台.svg'}}"></image>
     <text class="tab-text" style="color: {{selected === 0 ? '#FFCC80' : ''}}">电台</text>
   </view>
 
-  <view class="tab-item" bindtap="change" data-index="1">
+  <view class="tab-item" bindtap="change" data-index="1" hover-class="tab-pressed" hover-stay-time="80">
     <image class="tab-icon" src="{{selected === 1 ? '/src/tabbar-账户-activate.svg' : '/src/tabbar-账户.svg'}}"></image>
     <text class="tab-text" style="color: {{selected === 1 ? '#FFCC80' : ''}}">账户</text>
   </view>

@@ -1,8 +1,9 @@
-const app = getApp();
-
 const { API_BASE } = require('../../config');
 const activity = require('../../utils/activity');
 const reading = require('../../utils/reading');
+const bgAudio = require('../../utils/bgAudio');
+const haptic = require('../../utils/haptic');
+const LAST_STATION_KEY = 'last_radio_station';
 const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
@@ -805,6 +806,7 @@ Page({
     const isPreview = this._isPreviewSubtitleLine(bestIdx);
     const canJump = !isPreview && Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
     this._subManual = true;
+    haptic.light();
 
     this.setData({
       subDragging: false,
@@ -831,6 +833,7 @@ Page({
     }
     this._clearSubReturnTimer();
     this._subManual = false;
+    haptic.medium();
     this._rSubIdx = idx;
     this._rWordIdx = -999;
     this._silentJump = true;
@@ -1112,10 +1115,6 @@ Page({
     });
   },
 
-  handleTokenTap(e) {
-    this._openTokenDict(Number(e.currentTarget.dataset.sidx), Number(e.currentTarget.dataset.gidx));
-  },
-
   _openTokenDict(sIdx, gIdx) {
     const sub = (this.data.subtitleList || [])[sIdx];
     const group = sub && (sub.tokens || [])[gIdx];
@@ -1123,6 +1122,7 @@ Page({
 
     const surface = cleanSurface(group.map((w) => w.word).join(' '));
     if (!surface) return;
+    haptic.light();
     activity.add('words', 1, this.data.activeStation);
     activity.persist();
     const isPhrase = group.length > 1;
@@ -1208,7 +1208,10 @@ Page({
   },
 
   handleCloseDict() {
-    if (this.data.dictVisible) this.setData({ dictVisible: false });
+    if (this.data.dictVisible) {
+      haptic.light();
+      this.setData({ dictVisible: false });
+    }
   },
 
   handleDictAfterLeave() {
@@ -1353,6 +1356,7 @@ Page({
 
   handleDernier5() {
     if (!this.sid || this.data.atCacheStart) return;
+    haptic.light();
     this._clearSubReturnTimer();
     this._subManual = false;
     this.setData({ showJumpBtn: false, snappedIdx: -1 });
@@ -1366,6 +1370,7 @@ Page({
 
   handleAvant5() {
     if (!this.sid || this.data.rewindDisplaySec <= 0) return;
+    haptic.light();
     this._clearSubReturnTimer();
     this._subManual = false;
     this.setData({ showJumpBtn: false, snappedIdx: -1 });
@@ -1380,6 +1385,7 @@ Page({
 
   retour() {
     if (!this.sid) return;
+    haptic.medium();
     this._clearSubReturnTimer();
     this._subManual = false;
     this.setData({ showJumpBtn: false, snappedIdx: -1 });
@@ -1388,6 +1394,7 @@ Page({
 
   togglePlay() {
     if (!this.sid) return;
+    haptic.medium();
     if (this.data.isPlaying) {
       this._isPaused = true;
       this._wantPlay = false;
@@ -1419,7 +1426,7 @@ Page({
 
   toggleBlindMode() {
     const next = !this.data.blindMode;
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    haptic.light();
     if (next) {
       this._clearSubReturnTimer();
       this._subManual = false;
@@ -1440,7 +1447,7 @@ Page({
   },
 
   openSettingsMenu() {
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    haptic.light();
     const speedLabel = `播放倍速（${this.data.playbackRate}x）`;
     const timerLabel = this.data.sleepActive ? `定时关闭（剩余 ${this.data.sleepRemainText}）` : '定时关闭';
     wx.showActionSheet({
@@ -1469,19 +1476,22 @@ Page({
   },
 
   closeSleepSheet() {
-    if (this.data.sleepSheetVisible) this.setData({ sleepSheetVisible: false });
+    if (this.data.sleepSheetVisible) {
+      haptic.light();
+      this.setData({ sleepSheetVisible: false });
+    }
   },
 
   selectSleepOption(e) {
     const mins = Number(e.currentTarget.dataset.min);
     if (!Number.isFinite(mins) || mins <= 0) return;
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    haptic.light();
     this.setData({ sleepSelectedMin: mins });
   },
 
   startSleepTimer() {
     const mins = Number(this.data.sleepSelectedMin) || 30;
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    haptic.medium();
     this._clearSleepTimer(false);
     this._sleepEndAt = Date.now() + mins * 60 * 1000;
     this.setData({
@@ -1494,7 +1504,7 @@ Page({
   },
 
   cancelSleepTimer() {
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    haptic.light();
     this._clearSleepTimer(true);
     this.setData({ sleepSheetVisible: false });
     wx.showToast({ title: '已取消定时关闭', icon: 'none' });
@@ -1526,7 +1536,7 @@ Page({
 
   _applyPlaybackRate(rate) {
     if (!Number.isFinite(rate) || rate <= 0 || rate > 1.0 || rate === this.data.playbackRate) return;
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    haptic.light();
 
     const curSec = this._getCurrentStreamSec();
     this.setData({ playbackRate: rate });
@@ -1541,6 +1551,7 @@ Page({
   },
 
   handleStop() {
+    if (this.sid || this.data.activeStation) haptic.medium();
     this._clearSleepTimer(true);
     this._teardown(true);
     this._resetSubtitles();
@@ -1560,6 +1571,7 @@ Page({
     clearInterval(this._uiTimer);
     this._uiTimer = null;
     if (this._startReqTask) { try { this._startReqTask.abort(); } catch (_) { } this._startReqTask = null; }
+    if (bgAudio.isActive()) bgAudio.stop();
     this._closeWs();
     this._destroyAudioCtx();
 
@@ -1594,7 +1606,7 @@ Page({
     if (this._dictReqTask) { try { this._dictReqTask.abort(); } catch (_) { } this._dictReqTask = null; }
     this._dictReqSeq = (this._dictReqSeq || 0) + 1;
     const oldSid = this.sid;
-    this.sid = this.segmentBaseUrl = null;
+    this.sid = this.segmentBaseUrl = this.streamBaseUrl = null;
     this.setData({
       isPlaying: false,
       isBuffering: false,
@@ -1614,6 +1626,8 @@ Page({
   async handlePlay(e) {
     const station = e.currentTarget.dataset.station;
     if (!station) return;
+    haptic.medium();
+    try { wx.setStorageSync(LAST_STATION_KEY, station); } catch (_) { }
 
     const prevStop = this._teardown(true);
     const ctx = this._createFreshAudioCtx();
@@ -1665,6 +1679,7 @@ Page({
 
       this.sid = info.sid;
       this.segmentBaseUrl = info.segmentBaseUrl;
+      this.streamBaseUrl = info.streamBaseUrl || `${API_BASE}/live-stream/stream?station=${encodeURIComponent(station.toLowerCase())}&sid=${encodeURIComponent(info.sid)}`;
       this._subtitleDisplaySec = Number(info.playbackAnchorSec) || 0;
       this._updateLiveHead(Number(info.liveHeadSec));
       this._upsertSubtitles(info.subtitles);
@@ -1714,15 +1729,100 @@ Page({
         if (diff < minDiff) { minDiff = diff; best = i; }
       });
       const st = this.data.stations[best];
+      if (st.station !== this.data.playingName) {
+        haptic.light();
+        try { wx.setStorageSync(LAST_STATION_KEY, st.station); } catch (_) { }
+      }
       this.setData({ moveY: -best * 0.75 * this.windowHeight, color: st.color, playingName: st.station });
     }, 38);
     this.timeStamp = ts;
+  },
+
+  _handoffToBackground() {
+    if (!this.sid || !this.streamBaseUrl || !this._wantPlay || this._isPaused || !this.data.isPlaying) return;
+    const curSec = this._getCurrentStreamSec();
+    this._recordStats(true);
+    this._gen = (this._gen || 0) + 1;
+    this._clearAudioNodes();
+    clearInterval(this._uiTimer);
+    this._uiTimer = null;
+    if (this._audioCtx) try { this._audioCtx.suspend(); } catch (_) { }
+
+    const started = bgAudio.start({
+      streamBaseUrl: this.streamBaseUrl,
+      station: this.data.activeStation,
+      sid: this.sid,
+      startStreamSec: curSec
+    });
+    if (!started) {
+      this._isPaused = true;
+      this._wantPlay = false;
+      this._pauseStartedAtMs = Date.now();
+      this.setData({ isPlaying: false });
+    }
+  },
+
+  _resumeFromBackground() {
+    if (!bgAudio.isActive()) return false;
+    const bg = bgAudio.stop();
+    if (bg.elapsedSec > 0.5 && this.data.activeStation) {
+      activity.add('radio', bg.elapsedSec, this.data.activeStation);
+    }
+    if (!this.sid) return true;
+    if (this._sleepEndAt && Date.now() >= this._sleepEndAt) {
+      this._tickSleepTimer();
+      return true;
+    }
+    if (bg.stoppedByUser) {
+      this.handleStop();
+      return true;
+    }
+
+    if (!this._ws && this._wsUrl) {
+      this._connectWs(this._wsUrl, this._token);
+    }
+
+    const estSec = Math.max(this._subtitleDisplaySec || 0, bg.estimatedStreamSec || 0);
+    this._subtitleDisplaySec = estSec;
+
+    if (bg.pausedByUser) {
+      this._isPaused = true;
+      this._wantPlay = false;
+      this._pauseStartedAtMs = Date.now();
+      this._playStreamOrigin = estSec;
+      this._baseCtxTime = null;
+      this.setData({ isPlaying: false, isBuffering: false });
+      this._syncLiveLag();
+      this._syncSubtitles(estSec, true);
+      return true;
+    }
+
+    this._silentJump = true;
+    if (this._atLiveEdge && (this.data.playbackRate || 1.0) === 1.0) {
+      this._seekToOffset(MIN_DELAY_SEC);
+    } else {
+      this._jumpToStreamSec(estSec);
+    }
+    this._syncSubtitles(estSec, true);
+    return true;
   },
 
   onLoad() {
     const sys = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.windowHeight = sys.windowHeight;
     this.windowWidth = sys.windowWidth || 375;
+    try {
+      const saved = wx.getStorageSync(LAST_STATION_KEY);
+      const savedIdx = this.data.stations.findIndex((s) => s.station === saved);
+      if (savedIdx > 0) {
+        const st = this.data.stations[savedIdx];
+        this.setData({
+          moveY: -savedIdx * 0.75 * this.windowHeight,
+          color: st.color,
+          playingName: st.station
+        });
+      }
+    } catch (_) { }
     this._token = this._gen = 0;
     this._sources = [];
     this._segments = [];
@@ -1775,15 +1875,18 @@ Page({
       }
     }
     if (this._sleepEndAt) this._tickSleepTimer();
-    if (this.sid) this._syncSubtitles(this._getCurrentStreamSec(), true);
+    const resumedBg = this._resumeFromBackground();
+    if (!resumedBg && this.sid) this._syncSubtitles(this._getCurrentStreamSec(), true);
   },
 
   onHide() {
+    this._handoffToBackground();
     activity.persist();
     activity.flush().catch(() => {});
   },
 
   onUnload() {
+    bgAudio.setHandlers({});
     clearTimeout(this.timer);
     this.timer = null;
     this._clearSleepTimer(false);

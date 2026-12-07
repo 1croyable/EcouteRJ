@@ -53,6 +53,7 @@ router.get('/start', (req, res) => {
         liveHeadSec: Math.round(session.channel.audioCursorMs) / 1000,
         subtitles: session.channel.getSubtitlesFor(session),
         segmentBaseUrl: `${base}/live-stream/segment?station=${stLower}&sid=${sidEnc}`,
+        streamBaseUrl: `${base}/live-stream/stream?station=${stLower}&sid=${sidEnc}`,
         wsUrl: `${wsBase}/live-stream/ws?sid=${sidEnc}`
     });
 });
@@ -110,6 +111,50 @@ router.get('/segment', async (req, res) => {
     } catch (err) {
         return res.headersSent ? res.end() : res.status(504).json({ error: (err && err.message) || 'segment timeout' });
     }
+});
+
+router.get('/stream', (req, res) => {
+    const { sid, station } = req.query;
+    const rawFrom = req.query.fromSec !== undefined ? Number(req.query.fromSec) : NaN;
+    const fromSec = Number.isFinite(rawFrom) && rawFrom >= 0 ? rawFrom : null;
+
+    let session = sid ? hub.getSession(String(sid)) : null;
+    if (session && station) {
+        const reqCfg = resolveStation(String(station));
+        if (!reqCfg || reqCfg.station !== session.station) {
+            return res.status(409).json({ error: 'station mismatch' });
+        }
+    }
+    const autoCreated = !session && Boolean(station);
+    if (autoCreated) {
+        session = hub.createSession(String(station), MIN_DELAY_SEC);
+    }
+    if (!session) {
+        return res.status(station ? 404 : 400).json({ error: 'invalid station or sid' });
+    }
+
+    if (req.socket && typeof req.socket.setNoDelay === 'function') req.socket.setNoDelay(true);
+    res.set({
+        'Content-Type': 'audio/mpeg',
+        'Cache-Control': 'no-cache, no-store',
+        'Connection': 'keep-alive',
+        'Access-Control-Allow-Origin': '*',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'X-Accel-Buffering': 'no'
+    });
+    res.flushHeaders();
+
+    const detach = session.channel.attachStreamConsumer(session, res, fromSec);
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        detach();
+        if (autoCreated) hub.removeSession(session.sid);
+    };
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
 });
 
 router.post('/stop', (req, res) => {

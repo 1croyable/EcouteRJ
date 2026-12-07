@@ -26,7 +26,7 @@
             class="controlor-container {{instantPanelReset ? 'no-transition' : ''}} {{blindMode ? 'is-blind' : ''}}"
             style="{{activeStation === item.station ? (blindMode ? (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 292rpx; border-radius: 48rpx;' : 'bottom: 36rpx; width: 95%; height: 224rpx; border-radius: 48rpx;') : (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 576rpx; border-radius: 64rpx;' : 'bottom: 36rpx; width: 95%; height: 520rpx; border-radius: 64rpx;')) : ''}}"
           >
-            <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
+            <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}" hover-class="tap-bounce" hover-stay-time="90">
               <text>écouter</text>
             </button>
             <view wx:if="{{activeStation === item.station}}" class="controlors-wx-if">
@@ -42,13 +42,13 @@
                   </view>
                   <view class="header-right">
                     <text class="live-elapsed">{{elapsedText}}</text>
-                    <view class="blind-toggle {{blindMode ? 'is-closed' : ''}}" catch:tap="toggleBlindMode">
+                    <view class="blind-toggle {{blindMode ? 'is-closed' : ''}}" catch:tap="toggleBlindMode" hover-class="tap-bounce" hover-stay-time="80">
                       <image src="{{blindMode ? '/src/eye-closed.svg' : '/src/eye-open.svg'}}" mode="aspectFit" />
                     </view>
-                    <view class="more-toggle {{(playbackRate < 1 || sleepActive) ? 'is-active' : ''}}" catch:tap="openSettingsMenu">
+                    <view class="more-toggle {{(playbackRate < 1 || sleepActive) ? 'is-active' : ''}}" catch:tap="openSettingsMenu" hover-class="tap-bounce" hover-stay-time="80">
                       <image src="/src/more-dots.svg" mode="aspectFit" />
                     </view>
-                    <view class="stop-mini" catch:tap="handleStop">✕</view>
+                    <view class="stop-mini" catch:tap="handleStop" hover-class="tap-bounce" hover-stay-time="80">✕</view>
                   </view>
                 </view>
 
@@ -107,20 +107,20 @@
                 </view>
 
                 <view class="live-controls">
-                  <view class="seek-btn {{atCacheStart ? 'disabled' : ''}}" catch:tap="handleDernier5">
+                  <view class="seek-btn {{atCacheStart ? 'disabled' : ''}}" catch:tap="handleDernier5" hover-class="tap-bounce" hover-stay-time="80">
                     <image src="/src/后退5秒.svg" mode="scaleToFill" />
                   </view>
-                  <view class="player" catch:tap="togglePlay">
+                  <view class="player" catch:tap="togglePlay" hover-class="tap-bounce" hover-stay-time="80">
                     <image src="/src/播放 (1).svg" mode="scaleToFill" wx:if="{{!isPlaying}}" />
                     <image src="/src/暂停.svg" mode="scaleToFill" wx:else />
                   </view>
-                  <view class="seek-btn {{rewindDisplaySec <= 0 ? 'disabled' : ''}}" catch:tap="handleAvant5">
+                  <view class="seek-btn {{rewindDisplaySec <= 0 ? 'disabled' : ''}}" catch:tap="handleAvant5" hover-class="tap-bounce" hover-stay-time="80">
                     <image src="/src/前进5秒.svg" mode="scaleToFill" />
                   </view>
                 </view>
 
                 <view class="retour-row" wx:if="{{rewindDisplaySec > 0}}">
-                  <view class="retour-btn" catch:tap="retour">retour au direct</view>
+                  <view class="retour-btn" catch:tap="retour" hover-class="tap-bounce" hover-stay-time="80">retour au direct</view>
                 </view>
               </view>
 
@@ -163,7 +163,7 @@
         <text class="dict-tag" wx:if="{{dictIsPhrase}}">词组</text>
         <text class="dict-meta-tag" wx:if="{{dictPos || dictGender}}">{{dictPos}}{{dictPos && dictGender ? ' · ' : ''}}{{dictGender}}</text>
       </view>
-      <view class="dict-close" catch:tap="handleCloseDict">✕</view>
+      <view class="dict-close" catch:tap="handleCloseDict" hover-class="tap-bounce" hover-stay-time="80">✕</view>
     </view>
 
     <view class="dict-sub-meta" wx:if="{{dictIpa || dictLemma || (dictLookup && dictLookup !== dictWord)}}">
@@ -225,7 +225,7 @@
         <text class="timer-title">定时关闭</text>
         <text class="timer-remain" wx:if="{{sleepActive}}">剩余 {{sleepRemainText}}</text>
       </view>
-      <view class="dict-close" catch:tap="closeSleepSheet">✕</view>
+      <view class="dict-close" catch:tap="closeSleepSheet" hover-class="tap-bounce" hover-stay-time="80">✕</view>
     </view>
     <view class="timer-grid">
       <view
@@ -234,11 +234,13 @@
         class="timer-pill {{sleepSelectedMin === item ? 'is-selected' : ''}}"
         catch:tap="selectSleepOption"
         data-min="{{item}}"
+        hover-class="tap-bounce"
+        hover-stay-time="80"
       >{{item}}min</view>
     </view>
     <view class="timer-actions">
-      <view class="timer-btn timer-cancel" wx:if="{{sleepActive}}" catch:tap="cancelSleepTimer">取消定时</view>
-      <view class="timer-btn timer-start" catch:tap="startSleepTimer">{{sleepActive ? '重新开始' : '开始'}}</view>
+      <view class="timer-btn timer-cancel" wx:if="{{sleepActive}}" catch:tap="cancelSleepTimer" hover-class="tap-bounce" hover-stay-time="80">取消定时</view>
+      <view class="timer-btn timer-start" catch:tap="startSleepTimer" hover-class="tap-bounce" hover-stay-time="80">{{sleepActive ? '重新开始' : '开始'}}</view>
     </view>
   </view>
 </page-container>

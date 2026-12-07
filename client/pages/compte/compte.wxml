@@ -14,14 +14,11 @@
     <text class="sync-status">{{status}}</text>
   </view>
   <view class="otherPages">
-    <button class="account-link" bindtap="profile" hover-class="row-pressed"><text>个人资料</text><image src="/src/右箭头.svg"/></button>
-    <button class="account-link" bindtap="openReading" hover-class="row-pressed"><text>字幕阅读 · {{reading.name}}</text><image src="/src/右箭头.svg"/></button>
-    <button class="account-link" bindtap="privacy" hover-class="row-pressed"><text>隐私保护指引</text><image src="/src/右箭头.svg"/></button>
+    <button class="account-link" bindtap="profile" hover-class="row-pressed" hover-stay-time="80"><text>个人资料</text><image src="/src/右箭头.svg"/></button>
+    <button class="account-link" bindtap="openReading" hover-class="row-pressed" hover-stay-time="80"><text>字幕阅读 · {{reading.name}}</text><image src="/src/右箭头.svg"/></button>
+    <button class="account-link" bindtap="privacy" hover-class="row-pressed" hover-stay-time="80"><text>隐私保护指引</text><image src="/src/右箭头.svg"/></button>
   </view>
-  <view class="publicAccount">
-    <image mode="scaleToFill" src="/src/个人主页公众号引导.png"></image>
-  </view>
-  <button class="account-logout" loading="{{loggingOut}}" disabled="{{loggingOut}}" bindtap="logout">退出登录</button>
+  <button class="account-logout" loading="{{loggingOut}}" disabled="{{loggingOut}}" bindtap="logout" hover-class="row-pressed" hover-stay-time="80">退出登录</button>
 </view>
 <page-container show="{{readingSheet}}" position="bottom" round bindafterleave="closeReading">
   <view class="sheet">
