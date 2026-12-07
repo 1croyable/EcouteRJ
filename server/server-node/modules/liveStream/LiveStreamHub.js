@@ -34,6 +34,7 @@ class StationChannel {
         this.segments = [];
         this.revision = 0;
         this.sessions = new Set();
+        this._asrStopTimer = null;
         this.subtitleProvider = createSubtitleProvider(stationConfig, (seg) => this._onSubtitle(seg));
     }
 
@@ -77,13 +78,24 @@ class StationChannel {
     onWsChanged() {
         const listeners = Array.from(this.sessions).some((session) => session.hasActiveClient());
         if (!listeners) {
-            this.subtitleStartVersion = (this.subtitleStartVersion || 0) + 1;
-            this.subtitleStarting = false;
-            this.transcriptionStartMs = null;
-            this.subtitleRetryAt = 0;
-            if (this.subtitleProvider.running) this.subtitleProvider.stop();
-            this.segments = [];
+            if (!this._asrStopTimer) {
+                this._asrStopTimer = setTimeout(() => {
+                    this._asrStopTimer = null;
+                    const stillActive = Array.from(this.sessions).some((session) => session.hasActiveClient());
+                    if (stillActive) return;
+                    this.subtitleStartVersion = (this.subtitleStartVersion || 0) + 1;
+                    this.subtitleStarting = false;
+                    this.transcriptionStartMs = null;
+                    this.subtitleRetryAt = 0;
+                    if (this.subtitleProvider.running) this.subtitleProvider.stop();
+                    this.segments = [];
+                }, 10000);
+            }
             return;
+        }
+        if (this._asrStopTimer) {
+            clearTimeout(this._asrStopTimer);
+            this._asrStopTimer = null;
         }
         if (this.running && this._burstSettled && !this.subtitleProvider.running && !this.subtitleStarting && Date.now() >= (this.subtitleRetryAt || 0)) {
             this.subtitleStarting = true;
@@ -369,6 +381,8 @@ class StationChannel {
         this._burstSettled = false;
         clearTimeout(this._burstTimer);
         this._burstTimer = null;
+        clearTimeout(this._asrStopTimer);
+        this._asrStopTimer = null;
         clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
         for (const w of this.waiters) { clearTimeout(w.timer); w.reject(new Error('channel stopped')); }

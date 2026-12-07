@@ -34,8 +34,8 @@ function request(path, data, method = 'GET', authenticated = true, contentType) 
     url: `${API_BASE}/user${path}`, data, method, timeout: 12000,
     header: { ...(authenticated ? { Authorization: `Bearer ${saved.token || ''}` } : {}), ...(contentType ? { 'content-type': contentType } : {}) },
     success(res) {
-      if (res.statusCode >= 200 && res.statusCode < 300 && res.data.status === 'success') resolve(res.data);
-      else reject(Object.assign(new Error(res.data.message || '暂时无法连接，请稍后重试'), { status: res.statusCode }));
+      if (res.statusCode >= 200 && res.statusCode < 300 && res.data && res.data.status === 'success') resolve(res.data);
+      else reject(Object.assign(new Error((res.data && res.data.message) || '暂时无法连接，请稍后重试'), { status: res.statusCode }));
     },
     fail: () => reject(new Error('网络连接失败，请稍后重试'))
   }));

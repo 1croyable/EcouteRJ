@@ -4,7 +4,8 @@ const bgAudio = require('../../utils/bgAudio');
 const LAST_STATION_KEY = 'last_radio_station';
 const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
-const MAX_CACHE_SEGMENTS = 900;
+const MAX_CACHE_SEC = 180;
+const MAX_CACHE_SEGMENTS = Math.ceil(MAX_CACHE_SEC / SEGMENT_SEC);
 const SUB_RETURN_MS = 2000;
 const GROUP_ENTRY_DELAY_MS = 50;
 const SUBTITLE_FONT_RPX = 28;
@@ -356,14 +357,23 @@ Page({
     return -1;
   },
 
+  _getCacheWindowStartSec() {
+    const liveHead = this._getLiveHeadSec();
+    if (liveHead <= 0) return 0;
+    const windowStart = Math.max(0, liveHead - MAX_CACHE_SEC);
+    if (this._initialStreamSec !== null) return Math.max(this._initialStreamSec, windowStart);
+    return windowStart;
+  },
+
   _isStreamSecPlayable(targetStreamSec) {
     if (typeof targetStreamSec !== 'number' || Number.isNaN(targetStreamSec)) return false;
     const liveHead = this._getLiveHeadSec();
     const maxAlignedSec = liveHead > 0 ? (liveHead - MIN_DELAY_SEC + 0.15) : Infinity;
     if (targetStreamSec > maxAlignedSec) return false;
+    const minPlayableSec = this._getCacheWindowStartSec();
+    if (targetStreamSec < minPlayableSec - 0.5) return false;
     if (this._findCachedSegmentIndex(targetStreamSec) !== -1) return true;
-    const serverEarliest = Math.max(0, liveHead - 295);
-    return liveHead > 0 && targetStreamSec >= serverEarliest && targetStreamSec <= maxAlignedSec;
+    return liveHead > 0 && targetStreamSec >= minPlayableSec && targetStreamSec <= maxAlignedSec;
   },
 
   _isPreviewSubtitleLine(idx) {
@@ -410,9 +420,9 @@ Page({
     if (this._isPaused && this._pauseStartedAtMs) {
       const pausedSec = (Date.now() - this._pauseStartedAtMs) / 1000;
       const totalLag = (this._lagBaseSec || 0) + pausedSec;
-      const lagSec = totalLag >= 0.8 ? Math.min(300, Math.max(1, Math.round(totalLag))) : 0;
+      const lagSec = totalLag >= 0.8 ? Math.min(MAX_CACHE_SEC, Math.max(1, Math.round(totalLag))) : 0;
       if (lagSec > 0) this._atLiveEdge = false;
-      const offsetSec = Math.max(MIN_DELAY_SEC, Math.min(300, MIN_DELAY_SEC + lagSec));
+      const offsetSec = Math.max(MIN_DELAY_SEC, Math.min(MAX_CACHE_SEC, MIN_DELAY_SEC + lagSec));
       if (lagSec !== this.data.rewindDisplaySec || offsetSec !== this.data.offsetSec) {
         this.setData({ rewindDisplaySec: lagSec, offsetSec });
       }
@@ -424,9 +434,9 @@ Page({
       const rawLag = Math.max(0, liveEdge - this._getCurrentStreamSec());
       if (rawLag >= 1.5) {
         this._atLiveEdge = false;
-        this._lagBaseSec = Math.min(300, rawLag);
-        const lagSec = Math.min(300, Math.max(1, Math.round(rawLag)));
-        const offsetSec = Math.min(300, MIN_DELAY_SEC + lagSec);
+        this._lagBaseSec = Math.min(MAX_CACHE_SEC, rawLag);
+        const lagSec = Math.min(MAX_CACHE_SEC, Math.max(1, Math.round(rawLag)));
+        const offsetSec = Math.min(MAX_CACHE_SEC, MIN_DELAY_SEC + lagSec);
         if (lagSec !== this.data.rewindDisplaySec || offsetSec !== this.data.offsetSec) {
           this.setData({ rewindDisplaySec: lagSec, offsetSec });
         }
@@ -441,8 +451,8 @@ Page({
       return;
     }
 
-    const lagSec = Math.max(0, Math.min(300, Math.round(this._lagBaseSec || 0)));
-    const offsetSec = Math.max(MIN_DELAY_SEC, Math.min(300, MIN_DELAY_SEC + lagSec));
+    const lagSec = Math.max(0, Math.min(MAX_CACHE_SEC, Math.round(this._lagBaseSec || 0)));
+    const offsetSec = Math.max(MIN_DELAY_SEC, Math.min(MAX_CACHE_SEC, MIN_DELAY_SEC + lagSec));
     if (lagSec !== this.data.rewindDisplaySec || offsetSec !== this.data.offsetSec) {
       this.setData({ rewindDisplaySec: lagSec, offsetSec });
     }
@@ -594,8 +604,8 @@ Page({
         patch.rewindDisplaySec = 0;
         patch.atCacheStart = false;
       } else {
-        const lagSec = Math.max(1, Math.min(300, Math.round(this._lagBaseSec || 0)));
-        patch.offsetSec = Math.min(300, MIN_DELAY_SEC + lagSec);
+        const lagSec = Math.max(1, Math.min(MAX_CACHE_SEC, Math.round(this._lagBaseSec || 0)));
+        patch.offsetSec = Math.min(MAX_CACHE_SEC, MIN_DELAY_SEC + lagSec);
         patch.rewindDisplaySec = lagSec;
         patch.atCacheStart = Boolean(seg.atCacheStart);
       }
@@ -815,13 +825,13 @@ Page({
     const idx = this.data.snappedIdx;
     const seg = this._segments[idx];
     if (!seg || !this.sid || this._isPreviewSubtitleLine(idx)) return;
-    if (!this._isStreamSecPlayable(seg.streamStart)) {
-      this.setData({ canJumpSnapped: false });
-      wx.showToast({ title: '该段音频已超出缓存范围', icon: 'none' });
-      return;
-    }
     this._clearSubReturnTimer();
     this._subManual = false;
+    if (!this._isStreamSecPlayable(seg.streamStart)) {
+      this.setData({ showJumpBtn: false, snappedIdx: -1 });
+      this._seekToOffset(MIN_DELAY_SEC, true);
+      return;
+    }
     this._rSubIdx = idx;
     this._rWordIdx = -999;
     this._silentJump = true;
@@ -831,6 +841,10 @@ Page({
 
   _jumpToStreamSec(targetStreamSec, instantReset = false) {
     if (!this.segmentBaseUrl || !this.sid) return;
+    if (!this._isStreamSecPlayable(targetStreamSec)) {
+      this._seekToOffset(MIN_DELAY_SEC, true);
+      return;
+    }
     const cacheIdx = this._findCachedSegmentIndex(targetStreamSec);
     if (cacheIdx !== -1) {
       const entry = this._audioCache[cacheIdx];
@@ -857,10 +871,10 @@ Page({
       this._syncOffsetOnNextSeg = true;
 
       const rawLag = Math.max(0, Math.round(this._getLiveHeadSec() - targetStreamSec - MIN_DELAY_SEC));
-      const rewindDisplaySec = rawLag <= 1 ? 0 : Math.min(300, rawLag);
+      const rewindDisplaySec = rawLag <= 1 ? 0 : Math.min(MAX_CACHE_SEC, rawLag);
       this._atLiveEdge = rewindDisplaySec === 0;
       this._lagBaseSec = rewindDisplaySec;
-      const estOffset = Math.min(300, MIN_DELAY_SEC + rewindDisplaySec);
+      const estOffset = Math.min(MAX_CACHE_SEC, MIN_DELAY_SEC + rewindDisplaySec);
       const patch = {
         offsetSec: estOffset,
         rewindDisplaySec,
@@ -967,10 +981,67 @@ Page({
     if (!changed) return;
 
     this._segments.sort((a, b) => a.streamStart - b.streamStart || a.parentSeq - b.parentSeq);
+    this._pruneExpiredSubtitles();
     this._syncSubtitles(this._getCurrentStreamSec(), true);
   },
 
+  _pruneExpiredSubtitles() {
+    const segs = this._segments;
+    if (!segs || segs.length <= 1) return false;
+    const cutoffSec = this._getCacheWindowStartSec();
+    if (cutoffSec <= 0) return false;
+
+    let dropCount = 0;
+    while (dropCount < segs.length - 1 && segs[dropCount].streamEnd < cutoffSec) {
+      dropCount += 1;
+    }
+    if (!dropCount) return false;
+
+    segs.splice(0, dropCount);
+    const keepSeqs = new Set(segs.map((x) => x.parentSeq));
+    if (this._subtitlePool) {
+      for (const seq of Array.from(this._subtitlePool.keys())) {
+        if (!keepSeqs.has(seq)) this._subtitlePool.delete(seq);
+      }
+    }
+
+    const itemPx = this._getSubItemPx();
+    const shiftPx = dropCount * itemPx;
+    if (this._rSubIdx >= 0) this._rSubIdx = Math.max(0, this._rSubIdx - dropCount);
+    this._lastVisTailKey = '';
+
+    const patch = {};
+    if (this.data.selectedSubIdx >= 0) {
+      patch.selectedSubIdx = this.data.selectedSubIdx >= dropCount ? this.data.selectedSubIdx - dropCount : -1;
+      if (patch.selectedSubIdx === -1) patch.selectedTokenIdx = -1;
+    }
+
+    if (this._subDragging) {
+      this._subStartScrollY += shiftPx;
+      patch.subAnimate = false;
+      patch.subScrollY = Math.round(this.data.subScrollY + shiftPx);
+      if (this.data.snappedIdx >= 0) patch.snappedIdx = Math.max(0, this.data.snappedIdx - dropCount);
+    } else if (this._subManual) {
+      if (this.data.snappedIdx >= dropCount) {
+        patch.snappedIdx = this.data.snappedIdx - dropCount;
+        patch.subAnimate = false;
+        patch.subScrollY = this._getSnapY(patch.snappedIdx);
+      } else {
+        patch.snappedIdx = 0;
+        patch.subAnimate = true;
+        patch.subScrollY = this._getSnapY(0);
+      }
+      const nextSeg = segs[patch.snappedIdx];
+      patch.canJumpSnapped = Boolean(nextSeg && this._isStreamSecPlayable(nextSeg.streamStart));
+    }
+
+    if (Object.keys(patch).length) this.setData(patch);
+    return true;
+  },
+
   _syncSubtitles(streamSec, forceList = false) {
+    const pruned = this._pruneExpiredSubtitles();
+    if (pruned) forceList = true;
     const segs = this._segments;
     if (!segs.length) {
       if (!this.data.subtitleWaiting) this.setData({ subtitleWaiting: true, subtitleStatusText: '字幕加载中...' });
@@ -1209,29 +1280,40 @@ Page({
     if (wasDict) this.handleDictAfterLeave();
   },
 
+  _resumeFromPause() {
+    let totalLag = this._lagBaseSec || 0;
+    if (this._pauseStartedAtMs) {
+      totalLag += (Date.now() - this._pauseStartedAtMs) / 1000;
+      this._pauseStartedAtMs = 0;
+    }
+    const curSec = this._getCurrentStreamSec();
+    const expired = totalLag >= (MAX_CACHE_SEC - MIN_DELAY_SEC) || !this._isStreamSecPlayable(curSec);
+    if (expired) {
+      this._clearSubReturnTimer();
+      this._subManual = false;
+      this.setData({ showJumpBtn: false, snappedIdx: -1 });
+      this._seekToOffset(MIN_DELAY_SEC, true);
+      return;
+    }
+    if (totalLag >= 0.8) {
+      this._lagBaseSec = Math.min(MAX_CACHE_SEC, Math.round(totalLag));
+      this._atLiveEdge = false;
+    }
+    this._isPaused = false;
+    this._wantPlay = true;
+    this._syncOffsetOnNextSeg = true;
+    this._ensureAudioCtx();
+    this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
+    if (this._sources.length > 0) this._startUiTicker();
+    this._pumpNextSegment(this._gen);
+    if (this._subManual) this._scheduleSubAutoReturn();
+  },
+
   handleDictAfterLeave() {
     const shouldResume = this._resumeAfterDict && Boolean(this.sid);
     this._resumeAfterDict = false;
     this.setData({ dictVisible: false, selectedSubIdx: -1, selectedTokenIdx: -1 });
-    if (shouldResume) {
-      if (this._pauseStartedAtMs) {
-        const pausedSec = (Date.now() - this._pauseStartedAtMs) / 1000;
-        const totalLag = (this._lagBaseSec || 0) + pausedSec;
-        if (totalLag >= 0.8) {
-          this._lagBaseSec = Math.min(300, Math.round(totalLag));
-          this._atLiveEdge = false;
-        }
-        this._pauseStartedAtMs = 0;
-      }
-      this._isPaused = false;
-      this._wantPlay = true;
-      this._syncOffsetOnNextSeg = true;
-      this._ensureAudioCtx();
-      this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
-      if (this._sources.length > 0) this._startUiTicker();
-      this._pumpNextSegment(this._gen);
-      if (this._subManual) this._scheduleSubAutoReturn();
-    }
+    if (shouldResume) this._resumeFromPause();
   },
 
   _connectWs(wsUrl, token) {
@@ -1251,15 +1333,18 @@ Page({
       const sock = wx.connectSocket({ url });
       this._ws = sock;
       const retry = () => {
-        if (this._token !== token || this._ws !== sock || !this.sid) return;
+        if (this._token !== token || this._ws !== sock || !this.sid || bgAudio.isActive()) return;
         this._ws = null;
         try { sock.close({ code: 1000 }); } catch (_) { }
+        this._wsRetryCount = (this._wsRetryCount || 0) + 1;
+        const delay = Math.min(5000, 500 * Math.pow(2, Math.min(4, this._wsRetryCount - 1)));
         this._wsRetryTimer = setTimeout(() => {
-          if (this._token === token && this.sid) this._connectWs(wsUrl, token);
-        }, 500);
+          if (this._token === token && this.sid && !bgAudio.isActive()) this._connectWs(wsUrl, token);
+        }, delay);
       };
       sock.onOpen(() => {
-        if (this._token !== token) { sock.close({ code: 1000 }); }
+        if (this._token !== token) { sock.close({ code: 1000 }); return; }
+        this._wsRetryCount = 0;
         finish();
       });
       sock.onError((err) => {
@@ -1313,7 +1398,7 @@ Page({
 
   _seekToOffset(targetOffsetSec, instantReset = false) {
     if (!this.segmentBaseUrl || !this.sid) return;
-    const clamped = Math.max(MIN_DELAY_SEC, Math.min(300, Math.round(targetOffsetSec)));
+    const clamped = Math.max(MIN_DELAY_SEC, Math.min(MAX_CACHE_SEC, Math.round(targetOffsetSec)));
     const rewindDisplaySec = Math.max(0, clamped - MIN_DELAY_SEC);
 
     this._isPaused = false;
@@ -1395,23 +1480,7 @@ Page({
       this.setData({ isPlaying: false });
       this._syncLiveLag();
     } else {
-      if (this._pauseStartedAtMs) {
-        const pausedSec = (Date.now() - this._pauseStartedAtMs) / 1000;
-        const totalLag = (this._lagBaseSec || 0) + pausedSec;
-        if (totalLag >= 0.8) {
-          this._lagBaseSec = Math.min(300, Math.round(totalLag));
-          this._atLiveEdge = false;
-        }
-        this._pauseStartedAtMs = 0;
-      }
-      this._isPaused = false;
-      this._wantPlay = true;
-      this._syncOffsetOnNextSeg = true;
-      this._ensureAudioCtx();
-      this.setData({ isPlaying: this._sources.length > 0, isBuffering: this._sources.length === 0 });
-      if (this._sources.length > 0) this._startUiTicker();
-      this._pumpNextSegment(this._gen);
-      if (this._subManual) this._scheduleSubAutoReturn();
+      this._resumeFromPause();
     }
   },
 
@@ -1709,7 +1778,9 @@ Page({
       sid: this.sid,
       startStreamSec: curSec
     });
-    if (!started) {
+    if (started) {
+      this._closeWs();
+    } else {
       this._isPaused = true;
       this._wantPlay = false;
       this._pauseStartedAtMs = Date.now();
@@ -1733,7 +1804,7 @@ Page({
       return true;
     }
 
-    if (!this._ws && this._wsUrl) {
+    if (this._wsUrl) {
       this._connectWs(this._wsUrl, this._token);
     }
 
