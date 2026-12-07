@@ -3,21 +3,26 @@
   width: 100vw;
   height: 100vh;
   box-sizing: border-box;
-  padding: 100rpx 7vw 100rpx 7vw;
+  padding: 100rpx 7.5vw 100rpx 7.5vw;
   display: flex;
   flex-direction: column;
   justify-content: start;
   align-items: center;
-  gap: 80rpx;
   overflow: hidden;
   position: relative;
+}
+#mp-main .profile-form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 72rpx;
 }
 #mp-main .user-info {
   width: 100%;
   height: 160rpx;
   display: flex;
   align-items: center;
-  gap: 40rpx;
+  gap: 36rpx;
 }
 #mp-main .user-info .avatar {
   width: 160rpx;
@@ -25,68 +30,61 @@
   border-radius: 50%;
   background-color: aliceblue;
   overflow: hidden;
+  flex-shrink: 0;
 }
 #mp-main .user-info .avatar image {
   width: 100%;
   height: 100%;
 }
 #mp-main .user-info .infos {
-  width: 50%;
+  flex: 1;
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  gap: 16rpx;
 }
-#mp-main .user-info .infos text {
+#mp-main .user-info .infos .name {
   color: #FFA726;
-  font-size: 30rpx;
-  line-height: 30rpx;
+  font-size: 32rpx;
+  line-height: 36rpx;
   font-weight: bold;
+}
+#mp-main .user-info .infos .avatar-tip {
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 24rpx;
+  line-height: 28rpx;
 }
 #mp-main .controlers {
   width: 100%;
-  height: 300rpx;
   display: flex;
   flex-direction: column;
-  justify-content: start;
-  gap: 50rpx;
+  align-items: stretch;
+  gap: 24rpx;
 }
 #mp-main .controlers .modifier {
-  display: grid;
-  grid-template-columns: 88% 12%;
-  gap: 20rpx;
-}
-#mp-main .controlers .modifier .mini-btn {
-  width: 65rpx;
-  height: 65rpx;
-  padding: 0;
-  font-size: 28rpx;
-  line-height: 65rpx;
-  border-radius: 15rpx;
-  background: linear-gradient(108deg, #FF9800 0%, #BF360C 100%);
-  transform: translate(-12rpx, -10rpx);
-}
-#mp-main .controlers .modifier text {
-  height: 70rpx;
+  width: 100%;
   box-sizing: border-box;
-  padding-left: 20rpx;
-  color: white;
-  font-size: 35rpx;
-  line-height: 50rpx;
-  border-bottom: 2px solid white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 22rpx 8rpx;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.22);
 }
 #mp-main .controlers .modifier input {
-  height: 70rpx;
+  flex: 1;
+  height: 56rpx;
   box-sizing: border-box;
-  padding-left: 20rpx;
-  color: grey;
-  font-size: 40rpx;
-  line-height: 50rpx;
-  border-bottom: 2px solid white;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  line-height: 56rpx;
 }
 #mp-main .controlers .modifier image {
-  width: 40rpx;
-  height: 40rpx;
+  width: 36rpx;
+  height: 36rpx;
+  flex-shrink: 0;
+  opacity: 0.85;
 }
 #mp-main .black {
   width: 100vw;
@@ -150,6 +148,9 @@
   line-height: 26rpx;
   text-align: center;
 }
+#mp-main .avatarBtns-container .text-container .fr-text {
+  font-family: "SF Pro Text", "Helvetica Neue", "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
 #mp-main .avatarBtns-container .useperso {
   position: absolute;
   right: 50%;
@@ -178,7 +179,7 @@
 }
 #mp-main .enrgistrer {
   position: absolute;
-  right: 13vw;
+  right: 7vw;
   bottom: 13vh;
   width: 280rpx;
   height: 70rpx;
@@ -188,31 +189,6 @@
   line-height: 70rpx;
   text-align: center;
   box-shadow: 5rpx 7rpx 0 5rpx #644311;
-}
-.jelly {
-  animation-name: jelly;
-  animation-duration: 400ms;
-  animation-timing-function: ease-in-out;
-  animation-fill-mode: both;
-  animation-iteration-count: 1;
-  will-change: transform;
-}
-@keyframes jelly {
-  0% {
-    transform: scale(1);
-  }
-  30% {
-    transform: scale(1.05);
-  }
-  50% {
-    transform: scale(0.95);
-  }
-  70% {
-    transform: scale(1.05);
-  }
-  100% {
-    transform: scale(1);
-  }
 }
 @keyframes avatar-bob-left {
   0% {
@@ -236,6 +212,11 @@
     transform: rotateZ(5deg) translate(0, 0);
   }
 }
-
-#mp-main button.enrgistrer { padding:0; color:black; }
-#mp-main button.enrgistrer::after { border:0; }
+#mp-main button.enrgistrer {
+  padding: 0;
+  color: black;
+}
+#mp-main button.enrgistrer::after,
+#mp-main .controlers .modifier .mini-btn::after {
+  border: 0;
+}

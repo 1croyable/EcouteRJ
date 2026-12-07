@@ -1,4 +1,4 @@
-<view class="radio-container" style="{{subtitleStyle}}">
+<view class="radio-container">
   <view id="top-texts">
     <text class="direct">Directs</text>
     <text class="playingName">{{playingName}}</text>
@@ -26,7 +26,7 @@
             class="controlor-container {{instantPanelReset ? 'no-transition' : ''}} {{blindMode ? 'is-blind' : ''}}"
             style="{{activeStation === item.station ? (blindMode ? (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 292rpx; border-radius: 48rpx;' : 'bottom: 36rpx; width: 95%; height: 224rpx; border-radius: 48rpx;') : (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 576rpx; border-radius: 64rpx;' : 'bottom: 36rpx; width: 95%; height: 520rpx; border-radius: 64rpx;')) : ''}}"
           >
-            <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}" hover-class="tap-bounce" hover-stay-time="90">
+            <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
               <text>écouter</text>
             </button>
             <view wx:if="{{activeStation === item.station}}" class="controlors-wx-if">
@@ -42,13 +42,13 @@
                   </view>
                   <view class="header-right">
                     <text class="live-elapsed">{{elapsedText}}</text>
-                    <view class="blind-toggle {{blindMode ? 'is-closed' : ''}}" catch:tap="toggleBlindMode" hover-class="tap-bounce" hover-stay-time="80">
+                    <view class="blind-toggle {{blindMode ? 'is-closed' : ''}}" catch:tap="toggleBlindMode">
                       <image src="{{blindMode ? '/src/eye-closed.svg' : '/src/eye-open.svg'}}" mode="aspectFit" />
                     </view>
-                    <view class="more-toggle {{(playbackRate < 1 || sleepActive) ? 'is-active' : ''}}" catch:tap="openSettingsMenu" hover-class="tap-bounce" hover-stay-time="80">
+                    <view class="more-toggle {{(playbackRate < 1 || sleepActive) ? 'is-active' : ''}}" catch:tap="openSettingsMenu">
                       <image src="/src/more-dots.svg" mode="aspectFit" />
                     </view>
-                    <view class="stop-mini" catch:tap="handleStop" hover-class="tap-bounce" hover-stay-time="80">✕</view>
+                    <view class="stop-mini" catch:tap="handleStop">✕</view>
                   </view>
                 </view>
 
@@ -107,20 +107,20 @@
                 </view>
 
                 <view class="live-controls">
-                  <view class="seek-btn {{atCacheStart ? 'disabled' : ''}}" catch:tap="handleDernier5" hover-class="tap-bounce" hover-stay-time="80">
+                  <view class="seek-btn {{atCacheStart ? 'disabled' : ''}}" catch:tap="handleDernier5">
                     <image src="/src/后退5秒.svg" mode="scaleToFill" />
                   </view>
-                  <view class="player" catch:tap="togglePlay" hover-class="tap-bounce" hover-stay-time="80">
+                  <view class="player" catch:tap="togglePlay">
                     <image src="/src/播放 (1).svg" mode="scaleToFill" wx:if="{{!isPlaying}}" />
                     <image src="/src/暂停.svg" mode="scaleToFill" wx:else />
                   </view>
-                  <view class="seek-btn {{rewindDisplaySec <= 0 ? 'disabled' : ''}}" catch:tap="handleAvant5" hover-class="tap-bounce" hover-stay-time="80">
+                  <view class="seek-btn {{rewindDisplaySec <= 0 ? 'disabled' : ''}}" catch:tap="handleAvant5">
                     <image src="/src/前进5秒.svg" mode="scaleToFill" />
                   </view>
                 </view>
 
                 <view class="retour-row" wx:if="{{rewindDisplaySec > 0}}">
-                  <view class="retour-btn" catch:tap="retour" hover-class="tap-bounce" hover-stay-time="80">retour au direct</view>
+                  <view class="retour-btn" catch:tap="retour">retour au direct</view>
                 </view>
               </view>
 
@@ -144,7 +144,7 @@
 </view>
 
 <page-container
-  show="{{dictVisible}}"
+  show="{{sheetVisible}}"
   position="bottom"
   round="{{true}}"
   overlay="{{true}}"
@@ -152,10 +152,10 @@
   duration="{{280}}"
   overlay-style="background-color: rgba(0, 0, 0, 0.36);"
   custom-style="background-color: transparent;"
-  bind:clickoverlay="handleCloseDict"
-  bind:afterleave="handleDictAfterLeave"
+  bind:clickoverlay="handleCloseSheet"
+  bind:afterleave="handleSheetAfterLeave"
 >
-  <view class="dict-sheet">
+  <view class="dict-sheet" wx:if="{{sheetMode === 'dict'}}">
     <view class="dict-handle"></view>
     <view class="dict-header">
       <view class="dict-title-row">
@@ -163,7 +163,7 @@
         <text class="dict-tag" wx:if="{{dictIsPhrase}}">词组</text>
         <text class="dict-meta-tag" wx:if="{{dictPos || dictGender}}">{{dictPos}}{{dictPos && dictGender ? ' · ' : ''}}{{dictGender}}</text>
       </view>
-      <view class="dict-close" catch:tap="handleCloseDict" hover-class="tap-bounce" hover-stay-time="80">✕</view>
+      <view class="dict-close" catch:tap="handleCloseSheet">✕</view>
     </view>
 
     <view class="dict-sub-meta" wx:if="{{dictIpa || dictLemma || (dictLookup && dictLookup !== dictWord)}}">
@@ -201,46 +201,71 @@
           <text class="dict-context-text">{{dictContext}}</text>
           <text class="dict-context-zh" wx:if="{{dictContextZh}}">{{dictContextZh}}</text>
         </view>
+        <view class="dict-scroll-spacer"></view>
       </block>
     </scroll-view>
   </view>
-</page-container>
 
-<page-container
-  show="{{sleepSheetVisible}}"
-  position="bottom"
-  round="{{true}}"
-  overlay="{{true}}"
-  close-on-slide-down="{{true}}"
-  duration="{{280}}"
-  overlay-style="background-color: rgba(0, 0, 0, 0.36);"
-  custom-style="background-color: transparent;"
-  bind:clickoverlay="closeSleepSheet"
-  bind:afterleave="closeSleepSheet"
->
-  <view class="timer-sheet">
+  <view class="timer-sheet" wx:elif="{{sheetMode === 'settings'}}">
     <view class="dict-handle"></view>
     <view class="timer-header">
       <view class="timer-title-row">
-        <text class="timer-title">定时关闭</text>
-        <text class="timer-remain" wx:if="{{sleepActive}}">剩余 {{sleepRemainText}}</text>
+        <text class="timer-title">播放设置</text>
       </view>
-      <view class="dict-close" catch:tap="closeSleepSheet" hover-class="tap-bounce" hover-stay-time="80">✕</view>
+      <view class="dict-close" catch:tap="handleCloseSheet">✕</view>
     </view>
-    <view class="timer-grid">
-      <view
-        wx:for="{{sleepOptions}}"
-        wx:key="*this"
-        class="timer-pill {{sleepSelectedMin === item ? 'is-selected' : ''}}"
-        catch:tap="selectSleepOption"
-        data-min="{{item}}"
-        hover-class="tap-bounce"
-        hover-stay-time="80"
-      >{{item}}min</view>
+
+    <view class="settings-block">
+      <view class="settings-block-head">
+        <text class="settings-label">播放倍速</text>
+      </view>
+      <view class="speed-row">
+        <view
+          wx:for="{{speedOptions}}"
+          wx:key="*this"
+          class="speed-pill {{playbackRate === item ? 'is-selected' : ''}}"
+          catch:tap="selectPlaybackRate"
+          data-rate="{{item}}"
+        >{{item}}x</view>
+      </view>
     </view>
-    <view class="timer-actions">
-      <view class="timer-btn timer-cancel" wx:if="{{sleepActive}}" catch:tap="cancelSleepTimer" hover-class="tap-bounce" hover-stay-time="80">取消定时</view>
-      <view class="timer-btn timer-start" catch:tap="startSleepTimer" hover-class="tap-bounce" hover-stay-time="80">{{sleepActive ? '重新开始' : '开始'}}</view>
+
+    <view class="settings-block">
+      <view class="settings-block-head">
+        <text class="settings-label">定时关闭</text>
+        <text class="timer-remain" wx:if="{{sleepActive}}">计时中</text>
+      </view>
+      <view class="timer-stage">
+        <view class="timer-track {{sleepActive ? 'is-running' : ''}}">
+          <view class="timer-panel">
+            <view class="timer-grid">
+              <view
+                wx:for="{{sleepOptions}}"
+                wx:key="*this"
+                class="timer-pill {{sleepSelectedMin === item ? 'is-selected' : ''}}"
+                catch:tap="selectSleepOption"
+                data-min="{{item}}"
+              >{{item}}min</view>
+            </view>
+            <view class="timer-actions">
+              <view class="timer-btn timer-start" catch:tap="startSleepTimer">开始</view>
+            </view>
+          </view>
+
+          <view class="timer-panel timer-running-panel">
+            <view class="timer-clock-card">
+              <view class="timer-clock-main">
+                <text class="timer-clock-digits">{{sleepRemainText || '00:00'}}</text>
+                <text class="timer-clock-sub">后自动停止播放</text>
+              </view>
+              <view class="timer-cancel-chip" catch:tap="confirmCancelSleepTimer">
+                <text class="timer-cancel-text">取消</text>
+                <text class="timer-cancel-arrow">›</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
     </view>
   </view>
 </page-container>

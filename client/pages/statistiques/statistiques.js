@@ -1,5 +1,4 @@
 const activity = require('../../utils/activity');
-const haptic = require('../../utils/haptic');
 
 const STATION_TABS = [
   { id: 'ALL', label: '全部', color: '#FF9800' },
@@ -41,7 +40,6 @@ Page({
   selectTab(e) {
     const id = e.currentTarget.dataset.id;
     if (!id || id === this.data.activeTab) return;
-    haptic.light();
     const tab = STATION_TABS.find(t => t.id === id) || STATION_TABS[0];
     this.setData({ activeTab: id, barColor: tab.color });
     if (this._summary) this.renderStats();

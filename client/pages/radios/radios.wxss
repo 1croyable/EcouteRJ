@@ -267,6 +267,7 @@
   text-align: center;
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles {
+  font-family: "SF Pro Text", "Helvetica Neue", "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   width: 100%;
   flex: 1;
   max-height: 320rpx;
@@ -314,6 +315,8 @@
   mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track {
+  position: relative;
+  top: 50%;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -325,8 +328,8 @@
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .subtitles .subtitle-viewport .subtitle-track .sub-item {
   position: relative;
   width: 100%;
-  height: var(--subtitle-line, 54rpx);
-  line-height: var(--subtitle-line, 54rpx);
+  height: 48rpx;
+  line-height: 48rpx;
   box-sizing: border-box;
   padding: 0 48rpx;
   display: flex;
@@ -338,7 +341,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   flex-shrink: 0;
-  font-size: var(--subtitle-font, 24rpx);
+  font-size: 28rpx;
   color: rgba(255, 255, 255, 0.36);
   transform: scale(0.84);
   transform-origin: center center;
@@ -357,15 +360,15 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  margin-top: var(--subtitle-token-half, -20rpx);
-  height: var(--subtitle-token-height, 40rpx);
+  margin-top: -21rpx;
+  height: 42rpx;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   padding: 4rpx 0;
   border-radius: 0;
-  line-height: var(--subtitle-token-line, 32rpx);
+  line-height: 36rpx;
   transition: background-color 0.15s ease;
   visibility: hidden;
 }
@@ -413,7 +416,7 @@
   right: 0;
   top: 50%;
   transform: translateY(-50%);
-  height: 56rpx;
+  height: 52rpx;
   border-radius: 16rpx;
   background: linear-gradient(to right, rgba(255, 171, 45, 0.04) 0%, rgba(239, 108, 0, 0.15) 50%, rgba(255, 171, 45, 0.06) 100%);
   opacity: 0;
@@ -572,6 +575,7 @@
   transform: translateY(100%);
 }
 .dict-sheet {
+  font-family: "SF Pro Text", "Helvetica Neue", "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   width: 100%;
   box-sizing: border-box;
   padding: 22rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
@@ -725,7 +729,7 @@
   color: rgba(255, 255, 255, 0.62);
 }
 .dict-sheet .dict-context {
-  margin-bottom: 110rpx;
+  margin-bottom: 22rpx;
   padding: 20rpx 24rpx;
   border-radius: 22rpx;
   background-color: rgba(255, 255, 255, 0.07);
@@ -747,6 +751,11 @@
   font-size: 24rpx;
   line-height: 36rpx;
   color: #FFCC80;
+}
+.dict-sheet .dict-scroll-spacer {
+  width: 100%;
+  height: calc(180rpx + env(safe-area-inset-bottom));
+  flex-shrink: 0;
 }
 .timer-sheet {
   width: 100%;
@@ -771,7 +780,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30rpx;
+  margin-bottom: 24rpx;
 }
 .timer-sheet .timer-header .timer-title-row {
   display: flex;
@@ -782,15 +791,6 @@
   font-size: 36rpx;
   font-weight: 600;
   color: #FFFFFF;
-}
-.timer-sheet .timer-header .timer-title-row .timer-remain {
-  font-size: 22rpx;
-  color: #FFCC80;
-  padding: 4rpx 16rpx;
-  border-radius: 20rpx;
-  background-color: rgba(239, 108, 0, 0.24);
-  border: 1rpx solid rgba(255, 152, 0, 0.4);
-  font-variant-numeric: tabular-nums;
 }
 .timer-sheet .timer-header .dict-close {
   width: 56rpx;
@@ -803,26 +803,138 @@
   text-align: center;
   flex-shrink: 0;
 }
+.timer-sheet .settings-block {
+  margin-bottom: 28rpx;
+}
+.timer-sheet .settings-block:last-child {
+  margin-bottom: 0;
+}
+.timer-sheet .settings-block .settings-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+.timer-sheet .settings-block .settings-block-head .settings-label {
+  font-size: 25rpx;
+  color: rgba(255, 255, 255, 0.62);
+  letter-spacing: 1rpx;
+}
+.timer-sheet .settings-block .settings-block-head .timer-remain {
+  font-size: 22rpx;
+  color: #FFCC80;
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  background-color: rgba(239, 108, 0, 0.24);
+  border: 1rpx solid rgba(255, 152, 0, 0.4);
+  font-variant-numeric: tabular-nums;
+}
+.timer-sheet .speed-row {
+  display: flex;
+  gap: 12rpx;
+}
+.timer-sheet .speed-row .speed-pill {
+  flex: 1;
+  height: 74rpx;
+  line-height: 74rpx;
+  text-align: center;
+  border-radius: 22rpx;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 25rpx;
+  font-weight: 500;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.timer-sheet .speed-row .speed-pill.is-selected {
+  background-color: #FF9800;
+  color: #111111;
+  font-weight: 600;
+}
+.timer-sheet .timer-stage {
+  width: 100%;
+  overflow: hidden;
+}
+.timer-sheet .timer-track {
+  display: flex;
+  width: 200%;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.timer-sheet .timer-track.is-running {
+  transform: translate3d(-50%, 0, 0);
+}
+.timer-sheet .timer-panel {
+  width: 50%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+.timer-sheet .timer-running-panel {
+  display: flex;
+  align-items: center;
+}
+.timer-sheet .timer-clock-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 34rpx 30rpx;
+  border-radius: 28rpx;
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1rpx solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+.timer-sheet .timer-clock-card .timer-clock-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.timer-sheet .timer-clock-card .timer-clock-main .timer-clock-digits {
+  font-size: 72rpx;
+  line-height: 76rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+  letter-spacing: 2rpx;
+  font-variant-numeric: tabular-nums;
+}
+.timer-sheet .timer-clock-card .timer-clock-main .timer-clock-sub {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.56);
+}
+.timer-sheet .timer-clock-card .timer-cancel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 14rpx 22rpx;
+  border-radius: 999rpx;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1rpx solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 24rpx;
+  flex-shrink: 0;
+}
+.timer-sheet .timer-clock-card .timer-cancel-chip .timer-cancel-arrow {
+  font-size: 28rpx;
+  line-height: 24rpx;
+  color: rgba(255, 255, 255, 0.55);
+}
 .timer-sheet .timer-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 18rpx;
-  margin-bottom: 34rpx;
+  gap: 16rpx;
+  margin-bottom: 26rpx;
 }
 .timer-sheet .timer-grid .timer-pill {
-  flex: 0 0 calc((100% - 36rpx) / 3);
-  height: 82rpx;
-  line-height: 82rpx;
+  flex: 0 0 calc((100% - 32rpx) / 3);
+  height: 78rpx;
+  line-height: 78rpx;
   text-align: center;
-  border-radius: 24rpx;
+  border-radius: 22rpx;
   background-color: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.86);
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 500;
-  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
-}
-.timer-sheet .timer-grid .timer-pill:active {
-  transform: scale(0.95);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 .timer-sheet .timer-grid .timer-pill.is-selected {
   background-color: #FF9800;
@@ -835,21 +947,13 @@
 }
 .timer-sheet .timer-actions .timer-btn {
   flex: 1;
-  height: 88rpx;
-  line-height: 88rpx;
+  height: 84rpx;
+  line-height: 84rpx;
   text-align: center;
-  border-radius: 28rpx;
-  font-size: 30rpx;
+  border-radius: 26rpx;
+  font-size: 29rpx;
   font-weight: 600;
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-.timer-sheet .timer-actions .timer-btn:active {
-  transform: scale(0.97);
-  opacity: 0.88;
-}
-.timer-sheet .timer-actions .timer-cancel {
-  background-color: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.86);
+  transition: opacity 0.15s ease;
 }
 .timer-sheet .timer-actions .timer-start {
   background-color: #FF9800;
@@ -904,7 +1008,7 @@
 @keyframes subtitle-word-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, var(--subtitle-entry, 40.5rpx), 0);
+    transform: translate3d(0, 34rpx, 0);
   }
   to {
     opacity: 1;
@@ -920,8 +1024,3 @@
   font-display: swap;
 }
 
-.tap-bounce {
-  transform: scale(0.92) !important;
-  opacity: 0.78 !important;
-  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.14s ease !important;
-}

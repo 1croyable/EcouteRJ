@@ -1,28 +1,23 @@
-<form id="mp-main" bindsubmit="save">
-  <view class="user-info">
-    <view bindtap="openAvatar" class="avatar">
-      <image hidden="{{!avatar}}" src="{{avatar}}" binderror="avatarError" mode="scaleToFill"></image>
+<view id="mp-main">
+  <form class="profile-form" bindsubmit="save">
+    <view class="user-info">
+      <view bindtap="openAvatar" class="avatar">
+        <image hidden="{{!avatar}}" src="{{avatar}}" binderror="avatarError" mode="scaleToFill"></image>
+      </view>
+      <view class="infos">
+        <text class="name">{{nickname || '法语听友'}}</text>
+        <text class="avatar-tip" bindtap="openAvatar">点击头像更换</text>
+      </view>
     </view>
-    <view class="infos">
-      <text>{{nickname || '法语听友'}}</text>
+    <view class="controlers">
+      <view class="modifier" bindtap="startEditName">
+        <input class="username-input" type="{{inputType}}" name="nickname" value="{{nickname}}" maxlength="24" focus="{{editingName}}" confirm-type="done" placeholder="输入昵称" bindinput="nicknameInput" bindchange="nicknameInput" bindblur="finishEditName" bindnicknamereview="nicknameReview" bindconfirm="finishEditName" />
+        <image src="/src/编辑.svg" mode="scaleToFill"></image>
+      </view>
     </view>
-  </view>
-  <view class="controlers">
-    <view class="modifier" catch:tap="openAvatar">
-      <text>上传头像</text>
-      <image src="/src/右箭头.svg" mode="scaleToFill"></image>
-    </view>
-    <view class="modifier">
-      <block wx:if="{{!editingName}}">
-        <text>{{nickname || '法语听友'}}</text>
-        <image src="/src/编辑.svg" mode="scaleToFill" catch:tap="startEditName"></image>
-      </block>
-      <block wx:else>
-        <input class="username-input" type="nickname" name="nickname" value="{{nickname}}" maxlength="24" placeholder="Nom d'utilisateur" bindinput="nicknameInput" bindblur="nicknameInput" bindnicknamereview="nicknameReview" />
-        <button class="mini-btn" size="mini" bindtap="finishEditName">OK</button>
-      </block>
-    </view>
-  </view>
+
+    <button wx:if="{{changed && !choosingAvatar}}" class="enrgistrer" form-type="submit" loading="{{saving}}" disabled="{{saving}}">保存 sauvegarder</button>
+  </form>
 
   <view class="black" style="{{choosingAvatar ? 'z-index: 2; opacity: 1;' : 'opacity: 0; pointer-events: none;'}}" catch:tap="closeAvatar"></view>
   <view class="avatarBtns-container" style="{{choosingAvatar ? 'opacity: 1; bottom: 0;' : 'opacity: 0; bottom: -100vh;'}}">
@@ -31,16 +26,14 @@
         <image src="/src/使用微信头像.png" mode="scaleToFill"></image>
       </button>
     </view>
-    <view class="useperso" size="mini">
-      <button disabled="{{saving}}" class="avatarBtn" open-type="chooseAvatar" bindchooseavatar="chooseAvatar">
+    <view class="useperso">
+      <button disabled="{{saving}}" class="avatarBtn" bindtap="chooseLocalAvatar">
         <image src="/src/使用自己的头像.png" mode="scaleToFill"></image>
       </button>
     </view>
     <view class="text-container">
       <text>使用微信头像或上传自己的照片👆</text>
-      <text>Choisir l’avatar WeChat ou utiliser l'avatar perso</text>
+      <text class="fr-text">Choisir l'avatar WeChat ou utiliser l'avatar perso</text>
     </view>
   </view>
-
-  <button wx:if="{{changed && !choosingAvatar}}" class="enrgistrer" form-type="submit" loading="{{saving}}" disabled="{{saving}}">保存 sauvegarder</button>
-</form>
+</view>

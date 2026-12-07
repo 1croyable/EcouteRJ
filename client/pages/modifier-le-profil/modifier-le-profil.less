@@ -3,21 +3,27 @@
   width: 100vw;
   height: 100vh;
   box-sizing: border-box;
-  padding: 100rpx 7vw 100rpx 7vw;
+  padding: 100rpx 7.5vw 100rpx 7.5vw;
   display: flex;
   flex-direction: column;
   justify-content: start;
   align-items: center;
-  gap: 80rpx;
   overflow: hidden;
   position: relative;
+
+  .profile-form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 72rpx;
+  }
 
   .user-info {
     width: 100%;
     height: 160rpx;
     display: flex;
     align-items: center;
-    gap: 40rpx;
+    gap: 36rpx;
 
     .avatar {
       width: 160rpx;
@@ -25,6 +31,7 @@
       border-radius: 50%;
       background-color: aliceblue;
       overflow: hidden;
+      flex-shrink: 0;
 
       image {
         width: 100%;
@@ -33,68 +40,59 @@
     }
 
     .infos {
-      width: 50%;
+      flex: 1;
       height: 100%;
       display: flex;
       flex-direction: column;
       justify-content: center;
+      gap: 16rpx;
 
-      text {
+      .name {
         color: #FFA726;
-        font-size: 30rpx;
-        line-height: 30rpx;
+        font-size: 32rpx;
+        line-height: 36rpx;
         font-weight: bold;
+      }
+
+      .avatar-tip {
+        color: rgba(255, 255, 255, 0.52);
+        font-size: 24rpx;
+        line-height: 28rpx;
       }
     }
   }
 
   .controlers {
     width: 100%;
-    height: 300rpx;
     display: flex;
     flex-direction: column;
-    justify-content: start;
-    gap: 50rpx;
+    align-items: stretch;
+    gap: 24rpx;
 
     .modifier {
-      display: grid;
-      grid-template-columns: 88% 12%;
+      width: 100%;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 20rpx;
-
-      .mini-btn {
-        width: 65rpx;
-        height: 65rpx;
-        padding: 0;
-        font-size: 28rpx;
-        line-height: 65rpx;
-        border-radius: 15rpx;
-        background: linear-gradient(108deg, #FF9800 0%, #BF360C 100%);
-        transform: translate(-12rpx, -10rpx);
-      }
-
-      text {
-        height: 70rpx;
-        box-sizing: border-box;
-        padding-left: 20rpx;
-        color: white;
-        font-size: 35rpx;
-        line-height: 50rpx;
-        border-bottom: 2px solid white;
-      }
+      padding: 22rpx 8rpx;
+      border-bottom: 1rpx solid rgba(255, 255, 255, 0.22);
 
       input {
-        height: 70rpx;
+        flex: 1;
+        height: 56rpx;
         box-sizing: border-box;
-        padding-left: 20rpx;
-        color: grey;
-        font-size: 40rpx;
-        line-height: 50rpx;
-        border-bottom: 2px solid white;
+        color: #FFFFFF;
+        font-size: 30rpx;
+        line-height: 56rpx;
       }
 
       image {
-        width: 40rpx;
-        height: 40rpx;
+        width: 36rpx;
+        height: 36rpx;
+        flex-shrink: 0;
+        opacity: 0.85;
       }
     }
   }
@@ -112,7 +110,7 @@
   .avatarBtns-container {
     z-index: 3;
     width: 600vw;
-    transition: bottom 0.35s ease-in-out, opacity 0.8s cubic-bezier(1, .07, .55, .56);
+    transition: bottom 0.35s ease-in-out, opacity 0.8s cubic-bezier(1, 0.07, 0.55, 0.56);
     height: 600vw;
     position: absolute;
     left: 50%;
@@ -137,8 +135,8 @@
         transform: rotateZ(-10deg);
         margin-bottom: 40rpx;
         border: 1px solid grey;
-        box-shadow: 0 0 50rpx 5rpx rgb(143, 160, 135);
-        animation: avatar-bob-left 2000ms cubic-bezier(.22,.8,.3,1.1) infinite alternate;
+        box-shadow: 0 0 50rpx 5rpx #8fa087;
+        animation: avatar-bob-left 2000ms cubic-bezier(0.22, 0.8, 0.3, 1.1) infinite alternate;
         will-change: transform;
 
         image {
@@ -154,17 +152,20 @@
       flex-direction: column;
       align-self: center;
       gap: 20rpx;
-
       position: absolute;
       top: 220rpx;
       left: 50%;
       transform: translateX(-50%);
-      
+
       text {
         color: rgba(255, 255, 255, 0.75);
         font-size: 26rpx;
         line-height: 26rpx;
         text-align: center;
+      }
+
+      .fr-text {
+        font-family: "SF Pro Text", "Helvetica Neue", "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
       }
     }
 
@@ -185,8 +186,8 @@
         padding: 0;
         border: 1px solid grey;
         margin-bottom: 40rpx;
-        box-shadow: 0 0 50rpx 5rpx rgb(187, 140, 96);
-        animation: avatar-bob-right 2000ms cubic-bezier(.22,.8,.3,1.1) infinite alternate;
+        box-shadow: 0 0 50rpx 5rpx #bb8c60;
+        animation: avatar-bob-right 2000ms cubic-bezier(0.22, 0.8, 0.3, 1.1) infinite alternate;
         will-change: transform;
 
         image {
@@ -200,7 +201,7 @@
 
   .enrgistrer {
     position: absolute;
-    right: 13vw;
+    right: 7vw;
     bottom: 13vh;
     width: 280rpx;
     height: 70rpx;
@@ -213,47 +214,13 @@
   }
 }
 
-
-.jelly {
-  animation-name: jelly;
-  animation-duration: 400ms;
-  animation-timing-function: ease-in-out;
-  animation-fill-mode: both;
-  animation-iteration-count: 1;
-  will-change: transform;
-}
-
-@keyframes jelly {
-  0% {
-    transform: scale(1);
-  }
-
-  30% {
-    transform: scale(1.05);
-  }
-
-  50% {
-    transform: scale(0.95);
-  }
-
-  70% {
-    transform: scale(1.05);
-  }
-
-  100% {
-    transform: scale(1);
-  }
-}
-
 @keyframes avatar-bob-left {
   0% {
     transform: rotateZ(-10deg) translate(0, 0);
   }
-
   45% {
     transform: translate(-6rpx, -44rpx) rotateZ(-12deg);
   }
-
   100% {
     transform: rotateZ(-10deg) translate(0, 0);
   }
@@ -263,14 +230,14 @@
   0% {
     transform: rotateZ(5deg) translate(0, 0);
   }
-
   60% {
     transform: translate(6rpx, -44rpx) rotateZ(7deg);
   }
-
   100% {
     transform: rotateZ(5deg) translate(0, 0);
   }
 }
-#mp-main button.enrgistrer { padding:0; color:black; }
-#mp-main button.enrgistrer::after { border:0; }
+
+#mp-main button.enrgistrer { padding: 0; color: black; }
+#mp-main button.enrgistrer::after,
+#mp-main .controlers .modifier .mini-btn::after { border: 0; }

@@ -48,6 +48,8 @@
       <text class="muted">{{item.time}}</text>
     </view>
   </view>
-  <text class="footnote">统计记录实际收听时长，跳转进度不会累计。
-查词次数按点击词语查询的次数计算。</text>
+  <view class="footnote">
+    <text class="footnote-line">收听时长按实际播放的时间计算，快退或跳转不会多算。</text>
+    <text class="footnote-line">查词次数按点击字幕查词的次数计算。</text>
+  </view>
 </view>

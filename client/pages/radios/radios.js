@@ -1,21 +1,23 @@
 const { API_BASE } = require('../../config');
 const activity = require('../../utils/activity');
-const reading = require('../../utils/reading');
 const bgAudio = require('../../utils/bgAudio');
-const haptic = require('../../utils/haptic');
 const LAST_STATION_KEY = 'last_radio_station';
 const MIN_DELAY_SEC = 5;
 const SEGMENT_SEC = 2;
 const MAX_CACHE_SEGMENTS = 900;
 const SUB_RETURN_MS = 2000;
 const GROUP_ENTRY_DELAY_MS = 50;
+const SUBTITLE_FONT_RPX = 28;
+const SUBTITLE_LINE_RPX = 48;
 
 const LEXICAL_ELISIONS = new Set([
   "aujourd'hui", "d'accord", "d'abord", "d'ailleurs",
   "quelqu'un", "quelqu'une", "presqu'île", "entr'aide"
 ]);
 
-const cleanSurface = (text) => String(text || '')
+const normalizeFr = (text) => String(text || '').replace(/[’‘]/g, "'");
+
+const cleanSurface = (text) => normalizeFr(text)
   .trim()
   .replace(/^[.,!?;:«»()"""'']+|[.,!?;:«»()"""'']+$/g, '');
 
@@ -66,7 +68,7 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
     const src = (typeof w === 'number' ? words[w] : (typeof w.streamStart === 'number' ? w : words[w.wIdx] || w)) || {};
     return {
       id: `${seg.seq}-W${sourceWordIdx++}`,
-      word: src.word,
+      word: normalizeFr(src.word),
       streamStart: typeof src.streamStart === 'number' ? src.streamStart : seg.streamStart,
       streamEnd: typeof src.streamEnd === 'number' ? src.streamEnd : seg.streamEnd
     };
@@ -100,7 +102,7 @@ const splitSegmentToLines = (seg, maxLinePx, fontPx, rpxToPx) => {
     const firstW = lineWords[0];
     const lastW = lineWords[lineWords.length - 1];
     const text = lineWords.map((w) => w.word).join(' ');
-    const fullText = seg.text || '';
+    const fullText = normalizeFr(seg.text || '');
     const streamStart = firstW ? firstW.streamStart : seg.streamStart;
     const streamEnd = lastW ? lastW.streamEnd : seg.streamEnd;
     const layoutKey = JSON.stringify(lineTokens);
@@ -185,7 +187,9 @@ Page({
     instantPanelReset: false,
     blindMode: false,
     playbackRate: 1.0,
-    sleepSheetVisible: false,
+    speedOptions: [0.25, 0.5, 0.6, 0.8, 1.0],
+    sheetVisible: false,
+    sheetMode: '',
     sleepOptions: [10, 20, 25, 30, 60, 120],
     sleepSelectedMin: 30,
     sleepActive: false,
@@ -706,35 +710,21 @@ Page({
   },
 
   _getSubItemPx() {
-    return (this._reading || reading.current()).line * ((this.windowWidth || 375) / 750);
-  },
-
-  _getSubBoxPx() {
-    return this._subBoxH || (256 * ((this.windowWidth || 375) / 750));
+    return SUBTITLE_LINE_RPX * ((this.windowWidth || 375) / 750);
   },
 
   _getSnapY(idx) {
     const count = this._visibleCount || (this.data.subtitleList ? this.data.subtitleList.length : 0);
     if (!count) return 0;
     const clamped = Math.max(0, Math.min(count - 1, idx));
-    return Math.round((this._getSubBoxPx() / 2) - ((clamped + 0.5) * this._getSubItemPx()));
+    return -Math.round((clamped + 0.5) * this._getSubItemPx());
   },
 
   _findClosestSubIdx(scrollY) {
     const count = this.data.subtitleList ? this.data.subtitleList.length : 0;
     if (!count) return 0;
-    const targetCenter = (this._getSubBoxPx() / 2) - scrollY;
-    const idx = Math.round((targetCenter / this._getSubItemPx()) - 0.5);
+    const idx = Math.round((-scrollY / this._getSubItemPx()) - 0.5);
     return Math.max(0, Math.min(count - 1, idx));
-  },
-
-  _measureSubBox(afterMeasure) {
-    const q = wx.createSelectorQuery().in(this);
-    q.select('.subtitles').boundingClientRect();
-    q.exec((res) => {
-      if (res && res[0] && res[0].height > 0) this._subBoxH = res[0].height;
-      if (typeof afterMeasure === 'function') afterMeasure();
-    });
   },
 
   onTokenTouchStart(e) {
@@ -806,7 +796,6 @@ Page({
     const isPreview = this._isPreviewSubtitleLine(bestIdx);
     const canJump = !isPreview && Boolean(seg && this._isStreamSecPlayable(seg.streamStart));
     this._subManual = true;
-    haptic.light();
 
     this.setData({
       subDragging: false,
@@ -833,7 +822,6 @@ Page({
     }
     this._clearSubReturnTimer();
     this._subManual = false;
-    haptic.medium();
     this._rSubIdx = idx;
     this._rWordIdx = -999;
     this._silentJump = true;
@@ -925,7 +913,7 @@ Page({
     const winW = this.windowWidth || 375;
     const rpxToPx = winW / 750;
     const availPx = winW * 0.88 * 0.95 * 0.95 - 96 * rpxToPx;
-    const fontPx = (this._reading || reading.current()).font * rpxToPx;
+    const fontPx = SUBTITLE_FONT_RPX * rpxToPx;
     return { maxLinePx: Math.max(150, availPx * 0.92), fontPx, rpxToPx };
   },
 
@@ -1122,7 +1110,6 @@ Page({
 
     const surface = cleanSurface(group.map((w) => w.word).join(' '));
     if (!surface) return;
-    haptic.light();
     activity.add('words', 1, this.data.activeStation);
     activity.persist();
     const isPhrase = group.length > 1;
@@ -1146,6 +1133,8 @@ Page({
 
     this.setData({
       isPlaying: false,
+      sheetVisible: true,
+      sheetMode: 'dict',
       dictVisible: true,
       dictLoading: true,
       selectedSubIdx: sIdx,
@@ -1184,15 +1173,16 @@ Page({
         } else if (!d.zhTranslation && d.translationError) {
           hint = `翻译暂不可用：${d.translationError}`;
         }
-        const defs = Array.isArray(d.definitions)
+        const defs = (Array.isArray(d.definitions)
           ? d.definitions
-          : (Array.isArray(d.frDefinitions) ? d.frDefinitions.map((fr) => ({ fr, zh: '' })) : []);
+          : (Array.isArray(d.frDefinitions) ? d.frDefinitions.map((fr) => ({ fr, zh: '' })) : [])
+        ).map((item) => ({ fr: normalizeFr(item.fr), zh: item.zh || '' }));
         this.setData({
           dictLoading: false,
           dictIpa: d.ipa || '',
           dictPos: d.pos || '',
           dictGender: d.gender || '',
-          dictLemma: d.lemma || '',
+          dictLemma: normalizeFr(d.lemma || ''),
           dictDefs: defs,
           dictZh: d.zhTranslation || '',
           dictContextZh: d.contextZh || '',
@@ -1207,11 +1197,16 @@ Page({
     });
   },
 
-  handleCloseDict() {
-    if (this.data.dictVisible) {
-      haptic.light();
-      this.setData({ dictVisible: false });
+  handleCloseSheet() {
+    if (this.data.sheetVisible) {
+      this.setData({ sheetVisible: false });
     }
+  },
+
+  handleSheetAfterLeave() {
+    const wasDict = this.data.sheetMode === 'dict';
+    this.setData({ sheetVisible: false, sheetMode: '', dictVisible: false });
+    if (wasDict) this.handleDictAfterLeave();
   },
 
   handleDictAfterLeave() {
@@ -1356,7 +1351,6 @@ Page({
 
   handleDernier5() {
     if (!this.sid || this.data.atCacheStart) return;
-    haptic.light();
     this._clearSubReturnTimer();
     this._subManual = false;
     this.setData({ showJumpBtn: false, snappedIdx: -1 });
@@ -1370,7 +1364,6 @@ Page({
 
   handleAvant5() {
     if (!this.sid || this.data.rewindDisplaySec <= 0) return;
-    haptic.light();
     this._clearSubReturnTimer();
     this._subManual = false;
     this.setData({ showJumpBtn: false, snappedIdx: -1 });
@@ -1385,7 +1378,6 @@ Page({
 
   retour() {
     if (!this.sid) return;
-    haptic.medium();
     this._clearSubReturnTimer();
     this._subManual = false;
     this.setData({ showJumpBtn: false, snappedIdx: -1 });
@@ -1394,7 +1386,6 @@ Page({
 
   togglePlay() {
     if (!this.sid) return;
-    haptic.medium();
     if (this.data.isPlaying) {
       this._isPaused = true;
       this._wantPlay = false;
@@ -1426,7 +1417,6 @@ Page({
 
   toggleBlindMode() {
     const next = !this.data.blindMode;
-    haptic.light();
     if (next) {
       this._clearSubReturnTimer();
       this._subManual = false;
@@ -1435,79 +1425,49 @@ Page({
     } else {
       this.setData({ blindMode: false }, () => {
         this._syncSubtitles(this._getCurrentStreamSec());
-        clearTimeout(this._blindMeasureTimer);
-        this._blindMeasureTimer = setTimeout(() => {
-          this._blindMeasureTimer = null;
-          if (!this.data.blindMode && this.sid) {
-            this._measureSubBox(() => this._syncSubtitles(this._getCurrentStreamSec()));
-          }
-        }, 520);
       });
     }
   },
 
   openSettingsMenu() {
-    haptic.light();
-    const speedLabel = `播放倍速（${this.data.playbackRate}x）`;
-    const timerLabel = this.data.sleepActive ? `定时关闭（剩余 ${this.data.sleepRemainText}）` : '定时关闭';
-    wx.showActionSheet({
-      itemList: [speedLabel, timerLabel],
-      success: (res) => {
-        if (res.tapIndex === 0) this._openSpeedSheet();
-        else if (res.tapIndex === 1) this.openSleepSheet();
-      }
-    });
+    this.setData({ sheetVisible: true, sheetMode: 'settings' });
   },
 
-  _openSpeedSheet() {
-    const rates = [0.25, 0.5, 0.6, 0.8, 1.0];
-    wx.showActionSheet({
-      alertText: '播放倍速',
-      itemList: rates.map((r) => (r === this.data.playbackRate ? `${r}x  ✓` : `${r}x`)),
-      success: (res) => {
-        const rate = rates[res.tapIndex];
-        if (rate) this._applyPlaybackRate(rate);
-      }
-    });
-  },
-
-  openSleepSheet() {
-    this.setData({ sleepSheetVisible: true });
-  },
-
-  closeSleepSheet() {
-    if (this.data.sleepSheetVisible) {
-      haptic.light();
-      this.setData({ sleepSheetVisible: false });
-    }
+  selectPlaybackRate(e) {
+    const rate = Number(e.currentTarget.dataset.rate);
+    if (Number.isFinite(rate)) this._applyPlaybackRate(rate);
   },
 
   selectSleepOption(e) {
     const mins = Number(e.currentTarget.dataset.min);
     if (!Number.isFinite(mins) || mins <= 0) return;
-    haptic.light();
     this.setData({ sleepSelectedMin: mins });
   },
 
   startSleepTimer() {
     const mins = Number(this.data.sleepSelectedMin) || 30;
-    haptic.medium();
     this._clearSleepTimer(false);
     this._sleepEndAt = Date.now() + mins * 60 * 1000;
     this.setData({
       sleepActive: true,
-      sleepRemainText: this.formatDuration(mins * 60),
-      sleepSheetVisible: false
+      sleepRemainText: this.formatDuration(mins * 60)
     });
     this._sleepTimer = setInterval(() => this._tickSleepTimer(), 1000);
-    wx.showToast({ title: `${mins}分钟后自动关闭`, icon: 'none' });
   },
 
-  cancelSleepTimer() {
-    haptic.light();
-    this._clearSleepTimer(true);
-    this.setData({ sleepSheetVisible: false });
-    wx.showToast({ title: '已取消定时关闭', icon: 'none' });
+  confirmCancelSleepTimer() {
+    wx.showModal({
+      title: '取消定时关闭',
+      content: '确定要取消当前的倒计时吗？',
+      confirmText: '确定取消',
+      confirmColor: '#FF9800',
+      cancelText: '继续计时',
+      success: (res) => {
+        if (!res.confirm) return;
+        this._clearSleepTimer(true);
+        wx.showToast({ title: '已取消定时关闭', icon: 'none' });
+      }
+    });
   },
 
   _clearSleepTimer(updateUi = true) {
@@ -1536,7 +1496,6 @@ Page({
 
   _applyPlaybackRate(rate) {
     if (!Number.isFinite(rate) || rate <= 0 || rate > 1.0 || rate === this.data.playbackRate) return;
-    haptic.light();
 
     const curSec = this._getCurrentStreamSec();
     this.setData({ playbackRate: rate });
@@ -1551,7 +1510,6 @@ Page({
   },
 
   handleStop() {
-    if (this.sid || this.data.activeStation) haptic.medium();
     this._clearSleepTimer(true);
     this._teardown(true);
     this._resetSubtitles();
@@ -1566,8 +1524,6 @@ Page({
     this._resumeAfterDict = false;
     this._syncOffsetOnNextSeg = false;
     this._clearSubReturnTimer();
-    clearTimeout(this._blindMeasureTimer);
-    this._blindMeasureTimer = null;
     clearInterval(this._uiTimer);
     this._uiTimer = null;
     if (this._startReqTask) { try { this._startReqTask.abort(); } catch (_) { } this._startReqTask = null; }
@@ -1611,8 +1567,9 @@ Page({
       isPlaying: false,
       isBuffering: false,
       elapsedText: '00:00',
+      sheetVisible: false,
+      sheetMode: '',
       dictVisible: false,
-      sleepSheetVisible: false,
       subtitleList: [],
       selectedSubIdx: -1,
       selectedTokenIdx: -1,
@@ -1626,7 +1583,6 @@ Page({
   async handlePlay(e) {
     const station = e.currentTarget.dataset.station;
     if (!station) return;
-    haptic.medium();
     try { wx.setStorageSync(LAST_STATION_KEY, station); } catch (_) { }
 
     const prevStop = this._teardown(true);
@@ -1704,7 +1660,7 @@ Page({
       }, () => {
         if (this._token !== token) return;
         this._startUiTicker();
-        this._measureSubBox(() => this._syncSubtitles(this._getCurrentStreamSec()));
+        this._syncSubtitles(this._getCurrentStreamSec());
       });
       this._pumpNextSegment(gen);
     } catch (err) {
@@ -1730,7 +1686,6 @@ Page({
       });
       const st = this.data.stations[best];
       if (st.station !== this.data.playingName) {
-        haptic.light();
         try { wx.setStorageSync(LAST_STATION_KEY, st.station); } catch (_) { }
       }
       this.setData({ moveY: -best * 0.75 * this.windowHeight, color: st.color, playingName: st.station });
@@ -1855,25 +1810,6 @@ Page({
     wx.hideHomeButton();
     const tab = this.getTabBar && this.getTabBar();
     if (tab) tab.setData({ selected: 0, hidden: this.data.isPlaying });
-    const next = reading.current();
-    if (!this._reading || this._reading.id !== next.id) {
-      this._reading = next;
-      this.setData({ subtitleStyle: `--subtitle-font:${next.font}rpx;--subtitle-line:${next.line}rpx;--subtitle-token-height:${next.font + 16}rpx;--subtitle-token-half:${-(next.font + 16) / 2}rpx;--subtitle-token-line:${next.font + 8}rpx;--subtitle-entry:${next.line * .75}rpx;` });
-      if (this._subtitlePool && this._subtitlePool.size) {
-        const source = Array.from(this._subtitlePool.values()).map(item => item.source).filter(Boolean);
-        this._subtitlePool.clear();
-        this._segments = [];
-        this._lastVisTailKey = null;
-        this._subManual = false;
-        this._subDragging = false;
-        this._rSubIdx = -2;
-        this._rWordIdx = -2;
-        this._clearSubReturnTimer();
-        this.setData({ showJumpBtn: false, snappedIdx: -1, subDragging: false, subAnimate: false });
-        this._upsertSubtitles(source);
-        if (this.data.activeSubIdx >= 0) this.setData({ subScrollY: this._getSnapY(this.data.activeSubIdx), subAnimate: false });
-      }
-    }
     if (this._sleepEndAt) this._tickSleepTimer();
     const resumedBg = this._resumeFromBackground();
     if (!resumedBg && this.sid) this._syncSubtitles(this._getCurrentStreamSec(), true);
