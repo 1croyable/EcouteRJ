@@ -45,6 +45,9 @@
                     <view class="blind-toggle {{blindMode ? 'is-closed' : ''}}" catch:tap="toggleBlindMode">
                       <image src="{{blindMode ? '/src/eye-closed.svg' : '/src/eye-open.svg'}}" mode="aspectFit" />
                     </view>
+                    <view class="more-toggle {{(playbackRate < 1 || sleepActive) ? 'is-active' : ''}}" catch:tap="openSettingsMenu">
+                      <image src="/src/more-dots.svg" mode="aspectFit" />
+                    </view>
                     <view class="stop-mini" catch:tap="handleStop">✕</view>
                   </view>
                 </view>
@@ -200,5 +203,42 @@
         </view>
       </block>
     </scroll-view>
+  </view>
+</page-container>
+
+<page-container
+  show="{{sleepSheetVisible}}"
+  position="bottom"
+  round="{{true}}"
+  overlay="{{true}}"
+  close-on-slide-down="{{true}}"
+  duration="{{280}}"
+  overlay-style="background-color: rgba(0, 0, 0, 0.36);"
+  custom-style="background-color: transparent;"
+  bind:clickoverlay="closeSleepSheet"
+  bind:afterleave="closeSleepSheet"
+>
+  <view class="timer-sheet">
+    <view class="dict-handle"></view>
+    <view class="timer-header">
+      <view class="timer-title-row">
+        <text class="timer-title">定时关闭</text>
+        <text class="timer-remain" wx:if="{{sleepActive}}">剩余 {{sleepRemainText}}</text>
+      </view>
+      <view class="dict-close" catch:tap="closeSleepSheet">✕</view>
+    </view>
+    <view class="timer-grid">
+      <view
+        wx:for="{{sleepOptions}}"
+        wx:key="*this"
+        class="timer-pill {{sleepSelectedMin === item ? 'is-selected' : ''}}"
+        catch:tap="selectSleepOption"
+        data-min="{{item}}"
+      >{{item}}min</view>
+    </view>
+    <view class="timer-actions">
+      <view class="timer-btn timer-cancel" wx:if="{{sleepActive}}" catch:tap="cancelSleepTimer">取消定时</view>
+      <view class="timer-btn timer-start" catch:tap="startSleepTimer">{{sleepActive ? '重新开始' : '开始'}}</view>
+    </view>
   </view>
 </page-container>

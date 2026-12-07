@@ -183,6 +183,12 @@ Page({
     atCacheStart: false,
     instantPanelReset: false,
     blindMode: false,
+    playbackRate: 1.0,
+    sleepSheetVisible: false,
+    sleepOptions: [10, 20, 25, 30, 60, 120],
+    sleepSelectedMin: 30,
+    sleepActive: false,
+    sleepRemainText: '',
     elapsedText: '00:00',
 
     subtitleState: 'loading',
@@ -365,7 +371,8 @@ Page({
 
   _getCurrentStreamSec() {
     if (this._audioCtx && this._baseCtxTime !== null && this._playStreamOrigin !== null) {
-      return Math.max(0, this._playStreamOrigin + Math.max(0, this._audioCtx.currentTime - this._baseCtxTime));
+      const rate = this.data.playbackRate || 1.0;
+      return Math.max(0, this._playStreamOrigin + Math.max(0, this._audioCtx.currentTime - this._baseCtxTime) * rate);
     }
     return this._playStreamOrigin || 0;
   },
@@ -405,6 +412,21 @@ Page({
         this.setData({ rewindDisplaySec: lagSec, offsetSec });
       }
       return;
+    }
+
+    if ((this.data.playbackRate || 1.0) < 1.0 && this.data.isPlaying && !this._isPaused) {
+      const liveEdge = Math.max(0, this._getLiveHeadSec() - MIN_DELAY_SEC);
+      const rawLag = Math.max(0, liveEdge - this._getCurrentStreamSec());
+      if (rawLag >= 1.5) {
+        this._atLiveEdge = false;
+        this._lagBaseSec = Math.min(300, rawLag);
+        const lagSec = Math.min(300, Math.max(1, Math.round(rawLag)));
+        const offsetSec = Math.min(300, MIN_DELAY_SEC + lagSec);
+        if (lagSec !== this.data.rewindDisplaySec || offsetSec !== this.data.offsetSec) {
+          this.setData({ rewindDisplaySec: lagSec, offsetSec });
+        }
+        return;
+      }
     }
 
     if (this._atLiveEdge) {
@@ -509,9 +531,12 @@ Page({
     }
     const trim = Math.max(0, Math.min(trimOffset || 0, Math.max(0, seg.buffer.duration - 0.05)));
     const playDur = Math.max(0.05, seg.buffer.duration - trim);
+    const rate = this.data.playbackRate || 1.0;
+    const wallDur = playDur / rate;
 
     const src = ctx.createBufferSource();
     src.buffer = seg.buffer;
+    if (src.playbackRate) src.playbackRate.value = rate;
     src.connect(ctx.destination);
 
     const now = ctx.currentTime;
@@ -533,7 +558,7 @@ Page({
     if (trim > 0) src.start(startAt, trim);
     else src.start(startAt);
 
-    this._nextSched = startAt + playDur;
+    this._nextSched = startAt + wallDur;
     this._lastScheduledEndSec = segStart + playDur;
     if (seg.lastFrameId > 0) this._frameCursor = seg.lastFrameId;
     this._sources.push(src);
@@ -1403,7 +1428,9 @@ Page({
     } else {
       this.setData({ blindMode: false }, () => {
         this._syncSubtitles(this._getCurrentStreamSec());
-        setTimeout(() => {
+        clearTimeout(this._blindMeasureTimer);
+        this._blindMeasureTimer = setTimeout(() => {
+          this._blindMeasureTimer = null;
           if (!this.data.blindMode && this.sid) {
             this._measureSubBox(() => this._syncSubtitles(this._getCurrentStreamSec()));
           }
@@ -1412,7 +1439,109 @@ Page({
     }
   },
 
+  openSettingsMenu() {
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    const speedLabel = `播放倍速（${this.data.playbackRate}x）`;
+    const timerLabel = this.data.sleepActive ? `定时关闭（剩余 ${this.data.sleepRemainText}）` : '定时关闭';
+    wx.showActionSheet({
+      itemList: [speedLabel, timerLabel],
+      success: (res) => {
+        if (res.tapIndex === 0) this._openSpeedSheet();
+        else if (res.tapIndex === 1) this.openSleepSheet();
+      }
+    });
+  },
+
+  _openSpeedSheet() {
+    const rates = [0.25, 0.5, 0.6, 0.8, 1.0];
+    wx.showActionSheet({
+      alertText: '播放倍速',
+      itemList: rates.map((r) => (r === this.data.playbackRate ? `${r}x  ✓` : `${r}x`)),
+      success: (res) => {
+        const rate = rates[res.tapIndex];
+        if (rate) this._applyPlaybackRate(rate);
+      }
+    });
+  },
+
+  openSleepSheet() {
+    this.setData({ sleepSheetVisible: true });
+  },
+
+  closeSleepSheet() {
+    if (this.data.sleepSheetVisible) this.setData({ sleepSheetVisible: false });
+  },
+
+  selectSleepOption(e) {
+    const mins = Number(e.currentTarget.dataset.min);
+    if (!Number.isFinite(mins) || mins <= 0) return;
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    this.setData({ sleepSelectedMin: mins });
+  },
+
+  startSleepTimer() {
+    const mins = Number(this.data.sleepSelectedMin) || 30;
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    this._clearSleepTimer(false);
+    this._sleepEndAt = Date.now() + mins * 60 * 1000;
+    this.setData({
+      sleepActive: true,
+      sleepRemainText: this.formatDuration(mins * 60),
+      sleepSheetVisible: false
+    });
+    this._sleepTimer = setInterval(() => this._tickSleepTimer(), 1000);
+    wx.showToast({ title: `${mins}分钟后自动关闭`, icon: 'none' });
+  },
+
+  cancelSleepTimer() {
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    this._clearSleepTimer(true);
+    this.setData({ sleepSheetVisible: false });
+    wx.showToast({ title: '已取消定时关闭', icon: 'none' });
+  },
+
+  _clearSleepTimer(updateUi = true) {
+    clearInterval(this._sleepTimer);
+    this._sleepTimer = null;
+    this._sleepEndAt = 0;
+    if (updateUi && (this.data.sleepActive || this.data.sleepRemainText)) {
+      this.setData({ sleepActive: false, sleepRemainText: '' });
+    }
+  },
+
+  _tickSleepTimer() {
+    if (!this._sleepEndAt) return;
+    const remainSec = Math.ceil((this._sleepEndAt - Date.now()) / 1000);
+    if (remainSec <= 0) {
+      this._clearSleepTimer(true);
+      if (this.sid || this.data.activeStation) {
+        this.handleStop();
+        wx.showToast({ title: '定时已到，已停止播放', icon: 'none' });
+      }
+      return;
+    }
+    const text = this.formatDuration(remainSec);
+    if (text !== this.data.sleepRemainText) this.setData({ sleepRemainText: text });
+  },
+
+  _applyPlaybackRate(rate) {
+    if (!Number.isFinite(rate) || rate <= 0 || rate > 1.0 || rate === this.data.playbackRate) return;
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+
+    const curSec = this._getCurrentStreamSec();
+    this.setData({ playbackRate: rate });
+
+    if (this.sid && this.data.isPlaying && !this._isPaused) {
+      this._silentJump = true;
+      this._jumpToStreamSec(curSec);
+    } else if (this._playStreamOrigin !== null && this._audioCtx && this._baseCtxTime !== null) {
+      this._playStreamOrigin = curSec;
+      this._baseCtxTime = this._audioCtx.currentTime;
+    }
+  },
+
   handleStop() {
+    this._clearSleepTimer(true);
     this._teardown(true);
     this._resetSubtitles();
     this.setData({ activeStation: '', loading: false, offsetSec: MIN_DELAY_SEC, rewindDisplaySec: 0, atCacheStart: false });
@@ -1426,7 +1555,11 @@ Page({
     this._resumeAfterDict = false;
     this._syncOffsetOnNextSeg = false;
     this._clearSubReturnTimer();
+    clearTimeout(this._blindMeasureTimer);
+    this._blindMeasureTimer = null;
     clearInterval(this._uiTimer);
+    this._uiTimer = null;
+    if (this._startReqTask) { try { this._startReqTask.abort(); } catch (_) { } this._startReqTask = null; }
     this._closeWs();
     this._destroyAudioCtx();
 
@@ -1444,8 +1577,12 @@ Page({
     this._lagBaseSec = 0;
     this._pauseStartedAtMs = 0;
     this._tappedToken = null;
+    if (Array.isArray(this._audioCache)) {
+      for (let i = 0; i < this._audioCache.length; i++) this._audioCache[i].arrayBuffer = null;
+    }
     this._audioCache = [];
     this._segments = [];
+    if (this._subtitlePool && typeof this._subtitlePool.clear === 'function') this._subtitlePool.clear();
     this._subtitlePool = new Map();
     this._subtitleDisplaySec = 0;
     this._visibleCount = 0;
@@ -1463,6 +1600,8 @@ Page({
       isBuffering: false,
       elapsedText: '00:00',
       dictVisible: false,
+      sleepSheetVisible: false,
+      subtitleList: [],
       selectedSubIdx: -1,
       selectedTokenIdx: -1,
       showJumpBtn: false,
@@ -1504,12 +1643,20 @@ Page({
       if (this._token !== token) return;
 
       const info = await new Promise((resolve, reject) => {
-        wx.request({
+        const task = wx.request({
           url: `${API_BASE}/live-stream/start`,
           data: { station: station.toLowerCase(), delaySec: MIN_DELAY_SEC },
-          success: (r) => (r.statusCode === 200 && r.data && r.data.sid ? resolve(r.data) : reject(new Error('start failed'))),
-          fail: reject
+          success: (r) => {
+            if (this._startReqTask === task) this._startReqTask = null;
+            if (r.statusCode === 200 && r.data && r.data.sid) resolve(r.data);
+            else reject(new Error('start failed'));
+          },
+          fail: (err) => {
+            if (this._startReqTask === task) this._startReqTask = null;
+            reject(err);
+          }
         });
+        this._startReqTask = task;
       });
       if (this._token !== token) {
         this._stopSession(info.sid);
@@ -1627,6 +1774,7 @@ Page({
         if (this.data.activeSubIdx >= 0) this.setData({ subScrollY: this._getSnapY(this.data.activeSubIdx), subAnimate: false });
       }
     }
+    if (this._sleepEndAt) this._tickSleepTimer();
     if (this.sid) this._syncSubtitles(this._getCurrentStreamSec(), true);
   },
 
@@ -1637,6 +1785,8 @@ Page({
 
   onUnload() {
     clearTimeout(this.timer);
+    this.timer = null;
+    this._clearSleepTimer(false);
     this._teardown(true);
   }
 });

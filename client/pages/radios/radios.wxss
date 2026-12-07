@@ -230,7 +230,8 @@
   font-size: 22rpx;
   font-variant-numeric: tabular-nums;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle,
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .more-toggle {
   width: 48rpx;
   height: 48rpx;
   border-radius: 50%;
@@ -240,13 +241,18 @@
   justify-content: center;
   transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1), background-color 0.25s ease;
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle:active {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle:active,
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .more-toggle:active {
   transform: scale(0.88);
 }
 .radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle.is-closed {
   background-color: rgba(255, 152, 0, 0.1);
 }
-.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle image {
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .more-toggle.is-active {
+  background-color: rgba(255, 152, 0, 0.3);
+}
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .blind-toggle image,
+.radio-container .main .movable-area-class .movable-view-class .radio-card .controlor-container .controlors-wx-if .controlors .live-header .header-right .more-toggle image {
   width: 30rpx;
   height: 30rpx;
 }
@@ -741,6 +747,113 @@
   font-size: 24rpx;
   line-height: 36rpx;
   color: #FFCC80;
+}
+.timer-sheet {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 22rpx 40rpx calc(56rpx + env(safe-area-inset-bottom));
+  border-radius: 44rpx 44rpx 0 0;
+  background-color: rgba(24, 24, 28, 0.78);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-top: 1rpx solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 -12rpx 40rpx rgba(0, 0, 0, 0.38);
+  color: #FFFFFF;
+}
+.timer-sheet .dict-handle {
+  width: 76rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background-color: rgba(255, 255, 255, 0.32);
+  margin: 0 auto 28rpx;
+}
+.timer-sheet .timer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30rpx;
+}
+.timer-sheet .timer-header .timer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.timer-sheet .timer-header .timer-title-row .timer-title {
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+.timer-sheet .timer-header .timer-title-row .timer-remain {
+  font-size: 22rpx;
+  color: #FFCC80;
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  background-color: rgba(239, 108, 0, 0.24);
+  border: 1rpx solid rgba(255, 152, 0, 0.4);
+  font-variant-numeric: tabular-nums;
+}
+.timer-sheet .timer-header .dict-close {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #E0E0E0;
+  font-size: 28rpx;
+  line-height: 56rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+.timer-sheet .timer-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx;
+  margin-bottom: 34rpx;
+}
+.timer-sheet .timer-grid .timer-pill {
+  flex: 0 0 calc((100% - 36rpx) / 3);
+  height: 82rpx;
+  line-height: 82rpx;
+  text-align: center;
+  border-radius: 24rpx;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 28rpx;
+  font-weight: 500;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+.timer-sheet .timer-grid .timer-pill:active {
+  transform: scale(0.95);
+}
+.timer-sheet .timer-grid .timer-pill.is-selected {
+  background-color: #FF9800;
+  color: #111111;
+  font-weight: 600;
+}
+.timer-sheet .timer-actions {
+  display: flex;
+  gap: 18rpx;
+}
+.timer-sheet .timer-actions .timer-btn {
+  flex: 1;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 28rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.timer-sheet .timer-actions .timer-btn:active {
+  transform: scale(0.97);
+  opacity: 0.88;
+}
+.timer-sheet .timer-actions .timer-cancel {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.86);
+}
+.timer-sheet .timer-actions .timer-start {
+  background-color: #FF9800;
+  color: #111111;
 }
 @keyframes cadre-appear {
   0% {
