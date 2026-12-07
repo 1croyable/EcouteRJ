@@ -170,7 +170,7 @@
             background-color: black;
             box-shadow: 0 6rpx 3px 1px rgba(0, 0, 0, 0.4);
             pointer-events: all;
-            transition: all 0.35s ease-in-out;
+            transition: all 0.5s cubic-bezier(0.34, 1.38, 0.64, 1);
 
             &.no-transition {
               transition: none !important;
@@ -256,6 +256,30 @@
                       font-variant-numeric: tabular-nums;
                     }
 
+                    .blind-toggle {
+                      width: 48rpx;
+                      height: 48rpx;
+                      border-radius: 50%;
+                      background-color: rgba(255, 152, 0, 0.16);
+                      display: flex;
+                      align-items: center;
+                      justify-content: center;
+                      transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1), background-color 0.25s ease;
+
+                      &:active {
+                        transform: scale(0.88);
+                      }
+
+                      &.is-closed {
+                        background-color: rgba(255, 152, 0, 0.1);
+                      }
+
+                      image {
+                        width: 30rpx;
+                        height: 30rpx;
+                      }
+                    }
+
                     .stop-mini {
                       width: 48rpx;
                       height: 48rpx;
@@ -272,10 +296,24 @@
                 .subtitles {
                   width: 100%;
                   flex: 1;
+                  max-height: 320rpx;
                   min-height: 256rpx;
                   margin: 14rpx 0;
+                  opacity: 1;
                   position: relative;
                   overflow: hidden;
+                  transition: opacity 0.6s ease-out, max-height 0.5s cubic-bezier(0.34, 1.38, 0.64, 1), min-height 0.5s cubic-bezier(0.34, 1.38, 0.64, 1), margin 0.5s cubic-bezier(0.34, 1.38, 0.64, 1);
+
+                  &.is-blind {
+                    flex: 0 0 0;
+                    max-height: 0;
+                    min-height: 0;
+                    height: 0;
+                    margin: 0;
+                    opacity: 0;
+                    pointer-events: none;
+                    transition: opacity 0.4s ease-in, max-height 0.5s cubic-bezier(0.34, 1.38, 0.64, 1), min-height 0.5s cubic-bezier(0.34, 1.38, 0.64, 1), margin 0.5s cubic-bezier(0.34, 1.38, 0.64, 1);
+                  }
 
                   .subtitle-loading {
                     position: absolute;

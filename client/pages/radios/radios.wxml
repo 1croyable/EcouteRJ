@@ -18,13 +18,13 @@
           </block>
 
           <view class="shadow-border"></view>
-          <view class="poster-container" style="{{activeStation === item.station ? 'top: 5%;' : ''}}">
+          <view class="poster-container" style="{{activeStation === item.station ? (blindMode ? 'top: 12%;' : 'top: 5%;') : ''}}">
             <image mode="scaleToFill" class="poster" src="{{'/src/posters/' + item.station + '.png'}}"></image>
           </view>
 
           <view
-            class="controlor-container {{instantPanelReset ? 'no-transition' : ''}}"
-            style="{{activeStation === item.station ? (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 576rpx; border-radius: 64rpx;' : 'bottom: 36rpx; width: 95%; height: 520rpx; border-radius: 64rpx;') : ''}}"
+            class="controlor-container {{instantPanelReset ? 'no-transition' : ''}} {{blindMode ? 'is-blind' : ''}}"
+            style="{{activeStation === item.station ? (blindMode ? (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 292rpx; border-radius: 48rpx;' : 'bottom: 36rpx; width: 95%; height: 224rpx; border-radius: 48rpx;') : (rewindDisplaySec > 0 ? 'bottom: 24rpx; width: 95%; height: 576rpx; border-radius: 64rpx;' : 'bottom: 36rpx; width: 95%; height: 520rpx; border-radius: 64rpx;')) : ''}}"
           >
             <button wx:if="{{activeStation !== item.station}}" catch:tap="handlePlay" data-station="{{item.station}}">
               <text>écouter</text>
@@ -42,12 +42,15 @@
                   </view>
                   <view class="header-right">
                     <text class="live-elapsed">{{elapsedText}}</text>
+                    <view class="blind-toggle {{blindMode ? 'is-closed' : ''}}" catch:tap="toggleBlindMode">
+                      <image src="{{blindMode ? '/src/eye-closed.svg' : '/src/eye-open.svg'}}" mode="aspectFit" />
+                    </view>
                     <view class="stop-mini" catch:tap="handleStop">✕</view>
                   </view>
                 </view>
 
                 <view
-                  class="subtitles"
+                  class="subtitles {{blindMode ? 'is-blind' : ''}}"
                   catch:touchstart="onSubTouchStart"
                   catch:touchmove="onSubTouchMove"
                   catch:touchend="onSubTouchEnd"

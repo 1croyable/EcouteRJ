@@ -182,6 +182,7 @@ Page({
     rewindDisplaySec: 0,
     atCacheStart: false,
     instantPanelReset: false,
+    blindMode: false,
     elapsedText: '00:00',
 
     subtitleState: 'loading',
@@ -1388,6 +1389,26 @@ Page({
       if (this._sources.length > 0) this._startUiTicker();
       this._pumpNextSegment(this._gen);
       if (this._subManual) this._scheduleSubAutoReturn();
+    }
+  },
+
+  toggleBlindMode() {
+    const next = !this.data.blindMode;
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    if (next) {
+      this._clearSubReturnTimer();
+      this._subManual = false;
+      this._subDragging = false;
+      this.setData({ blindMode: true, showJumpBtn: false, snappedIdx: -1, subDragging: false });
+    } else {
+      this.setData({ blindMode: false }, () => {
+        this._syncSubtitles(this._getCurrentStreamSec());
+        setTimeout(() => {
+          if (!this.data.blindMode && this.sid) {
+            this._measureSubBox(() => this._syncSubtitles(this._getCurrentStreamSec()));
+          }
+        }, 520);
+      });
     }
   },
 
