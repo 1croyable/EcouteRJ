@@ -46,26 +46,33 @@
   margin-top: 10rpx;
 }
 
-.filters {
+.station-tags {
   display: flex;
-  gap: 12rpx;
-  margin: 0 0 24rpx;
+  flex-direction: row;
+  white-space: nowrap;
+  width: 100%;
+  height: 76rpx;
+  margin: 0 0 28rpx;
 }
 
-.filters button {
-  margin: 0;
-  min-width: 120rpx;
-  padding: 0 24rpx;
-  line-height: 76rpx;
-  font-size: 25rpx;
-  border-radius: 40rpx;
+.station-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 64rpx;
+  padding: 0 26rpx;
+  margin-right: 14rpx;
+  border-radius: 36rpx;
   background: #242424;
-  color: #aaaaaa;
+  color: #bdbdbd;
+  font-size: 24rpx;
+  font-weight: 500;
+  transition: background-color .18s, color .18s;
 }
 
-.filters button.on {
-  background: #151515;
-  color: #ffffff;
+.station-tag.on {
+  font-weight: 600;
 }
 
 .chart-surface {

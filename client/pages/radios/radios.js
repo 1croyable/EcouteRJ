@@ -235,7 +235,7 @@ Page({
     const clock = this._audioCtx && this._audioCtx.currentTime;
     const previous = this._statsClock;
     this._statsClock = clock;
-    if (previous != null && Number.isFinite(clock) && clock > previous && clock - previous < 5) activity.add('radio', clock - previous);
+    if (previous != null && Number.isFinite(clock) && clock > previous && clock - previous < 5) activity.add('radio', clock - previous, this.data.activeStation);
   },
 
   _destroyAudioCtx() {
@@ -1097,7 +1097,7 @@ Page({
 
     const surface = cleanSurface(group.map((w) => w.word).join(' '));
     if (!surface) return;
-    activity.add('words', 1);
+    activity.add('words', 1, this.data.activeStation);
     activity.persist();
     const isPhrase = group.length > 1;
     const lookup = buildLookupTerm(surface, isPhrase);

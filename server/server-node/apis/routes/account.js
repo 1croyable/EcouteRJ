@@ -6,20 +6,43 @@ const db = require('../../db/connection');
 const { requireUser } = require('../../modules/userSession');
 const router = express.Router();
 const batches = new Map();
+const VALID_STATIONS = new Set(['FRANCEINFO', 'FRANCEINTER', 'FRANCEMUSIQUE', 'FRANCECULTURE', 'MOUV', 'FIP']);
+let stationTableReady = null;
+
+function ensureStationTable() {
+    if (!stationTableReady) {
+        stationTableReady = db.execute('ecouterj', `
+            CREATE TABLE IF NOT EXISTS radio_station_statistics (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                wechat_openid VARCHAR(64) NOT NULL,
+                date DATE NOT NULL,
+                station VARCHAR(32) NOT NULL,
+                duration INT NOT NULL DEFAULT 0,
+                words INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uniq_user_date_station (wechat_openid, date, station)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+        `).catch((err) => { stationTableReady = null; throw err; });
+    }
+    return stationTableReady;
+}
+
 router.use(['/summary', '/activity', '/profile', '/avatar'], requireUser);
 
 router.get('/summary', async (req, res) => {
     const today = String(req.query.today || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !Number.isFinite(Date.parse(today))) return res.status(400).json({ status: 'error', message: '日期无效' });
     try {
-        const [totals, days, users] = await Promise.all([
+        await ensureStationTable();
+        const [totals, days, users, stationTotals, stationDays] = await Promise.all([
             db.execute('ecouterj', 'SELECT category, SUM(duration) AS seconds FROM listening_statistics WHERE wechat_openid = ? GROUP BY category', [req.wechatOpenid]),
             db.execute('ecouterj', "SELECT DATE_FORMAT(date, '%Y-%m-%d') AS day, category, SUM(duration) AS seconds FROM listening_statistics WHERE wechat_openid = ? AND date BETWEEN DATE_SUB(?, INTERVAL 6 DAY) AND ? GROUP BY date, category", [req.wechatOpenid, today, today]),
-            db.execute('ecouterj', 'SELECT total_words FROM users WHERE wechat_openid = ?', [req.wechatOpenid])
+            db.execute('ecouterj', 'SELECT total_words FROM users WHERE wechat_openid = ?', [req.wechatOpenid]),
+            db.execute('ecouterj', 'SELECT station, SUM(duration) AS seconds, SUM(words) AS words FROM radio_station_statistics WHERE wechat_openid = ? GROUP BY station', [req.wechatOpenid]),
+            db.execute('ecouterj', "SELECT DATE_FORMAT(date, '%Y-%m-%d') AS day, station, SUM(duration) AS seconds, SUM(words) AS words FROM radio_station_statistics WHERE wechat_openid = ? AND date BETWEEN DATE_SUB(?, INTERVAL 6 DAY) AND ? GROUP BY date, station", [req.wechatOpenid, today, today])
         ]);
         const total = { radio: 0, podcast: 0, words: Number(users[0]?.total_words) || 0 };
         for (const row of totals) if (row.category === 'radio' || row.category === 'podcast') total[row.category] = Number(row.seconds) || 0;
-        res.json({ status: 'success', total, days });
+        res.json({ status: 'success', total, days, stationTotals, stationDays });
     } catch (_) { res.status(500).json({ status: 'error', message: '统计暂时无法加载' }); }
 });
 
@@ -34,6 +57,7 @@ router.post('/activity', async (req, res) => {
     const key = `${req.wechatOpenid}:${id}`;
     if (!batches.has(key)) {
         const work = (async () => {
+            await ensureStationTable();
             const connection = await db.createPool('ecouterj').getConnection();
             try {
                 await connection.beginTransaction();
@@ -46,6 +70,19 @@ router.post('/activity', async (req, res) => {
                         const [rows] = await connection.execute('SELECT duration FROM listening_statistics WHERE wechat_openid = ? AND date = ? AND category = ? LIMIT 1', [req.wechatOpenid, day, category]);
                         if (rows.length) await connection.execute('UPDATE listening_statistics SET duration = duration + ? WHERE wechat_openid = ? AND date = ? AND category = ? LIMIT 1', [value[category], req.wechatOpenid, day, category]);
                         else await connection.execute('INSERT INTO listening_statistics (wechat_openid, date, category, duration) VALUES (?, ?, ?, ?)', [req.wechatOpenid, day, category, value[category]]);
+                    }
+                    if (value.stations && typeof value.stations === 'object') {
+                        for (const [stRaw, stVal] of Object.entries(value.stations)) {
+                            const st = String(stRaw || '').toUpperCase();
+                            if (!VALID_STATIONS.has(st) || !stVal) continue;
+                            const dur = Math.max(0, Math.round(Number(stVal.duration) || 0));
+                            const w = Math.max(0, Math.round(Number(stVal.words) || 0));
+                            if (!dur && !w) continue;
+                            await connection.execute(
+                                'INSERT INTO radio_station_statistics (wechat_openid, date, station, duration, words) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE duration = duration + VALUES(duration), words = words + VALUES(words)',
+                                [req.wechatOpenid, day, st, dur, w]
+                            );
+                        }
                     }
                 }
                 if (words) await connection.execute('UPDATE users SET total_words = COALESCE(total_words, 0) + ? WHERE wechat_openid = ?', [words, req.wechatOpenid]);

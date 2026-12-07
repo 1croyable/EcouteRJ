@@ -1,6 +1,17 @@
 <view class="page stats-page">
   <text class="eyebrow">AU FIL DES JOURS</text>
   <text class="heading">每一分钟，都算数。</text>
+  <scroll-view class="station-tags" scroll-x="true" enable-flex="true" show-scrollbar="{{false}}">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="id"
+      class="station-tag {{activeTab === item.id ? 'on' : ''}}"
+      style="{{activeTab === item.id ? 'background:' + item.color + ';color:#111;' : ''}}"
+      bindtap="selectTab"
+      data-id="{{item.id}}"
+      hover-class="pressed"
+    >{{item.label}}</view>
+  </scroll-view>
   <view class="stats-hero">
     <text class="muted">累计收听</text>
     <text class="stats-total">{{total}}</text>
@@ -22,7 +33,7 @@
       <view class="detailed-chart">
         <view wx:for="{{days}}" wx:key="day" class="chart-column">
           <view class="column-track">
-            <view class="radio-bar" style="height:{{item.barHeight}}%"/>
+            <view class="radio-bar" style="height:{{item.barHeight}}%;background:{{barColor}}"/>
           </view>
           <text>{{item.label}}</text>
         </view>

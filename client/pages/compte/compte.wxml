@@ -38,6 +38,5 @@
     </view>
     <view class="reading-preview" style="font-size:{{reading.font}}rpx;line-height:{{reading.line}}rpx">Le plaisir d’écouter,
 un mot à la fois.</view>
-    <button class="sheet-close" bindtap="closeReading">完成</button>
   </view>
 </page-container>

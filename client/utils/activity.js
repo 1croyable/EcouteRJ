@@ -25,12 +25,21 @@ function stop() {
   persist();
 }
 
-function add(category, amount) {
+const VALID_STATIONS = new Set(['FRANCEINFO', 'FRANCEINTER', 'FRANCEMUSIQUE', 'FRANCECULTURE', 'MOUV', 'FIP']);
+
+function add(category, amount, station = '') {
   const data = state();
   if (!data || !Number.isFinite(amount) || amount <= 0) return;
   const day = dayKey();
-  const values = data.days[day] || (data.days[day] = { radio: 0, podcast: 0, words: 0 });
+  const values = data.days[day] || (data.days[day] = { radio: 0, podcast: 0, words: 0, stations: {} });
   values[category] += amount;
+  const st = String(station || '').toUpperCase();
+  if (st && VALID_STATIONS.has(st) && (category === 'radio' || category === 'words')) {
+    if (!values.stations) values.stations = {};
+    const stVal = values.stations[st] || (values.stations[st] = { duration: 0, words: 0 });
+    if (category === 'radio') stVal.duration += amount;
+    else stVal.words += amount;
+  }
   if (Date.now() - persistedAt > 5000) { persist(); persistedAt = Date.now(); }
   if (!timer) timer = setTimeout(() => { timer = null; flush().catch(() => {}); }, 30000);
 }
